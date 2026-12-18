@@ -15,7 +15,7 @@ for x in C['skeleton']: T['standards'].append(dict(x, id=u(), is_current=True))
 done_some = {'300': ['5', '6', '7'], '320': ['9', '10']}
 for code in sorted(idx, key=lambda c: c):
     v = idx[code]; sid = u()
-    have = os.path.exists(os.path.join(K, code, 'draft.json'))
+    have = code in ('200', '210', '220', '230', '300', '320', '315', '330') and os.path.exists(os.path.join(K, code, 'draft.json'))
     r = parse(open(glob.glob(os.path.join(K, code, '*.txt'))[0], encoding='utf-8').read(), code)
     T['standards'].append({'id': sid, 'rulebook': 'kanki', 'code': code, 'name': r['name'] or v['name'], 'version_label': r['version_label'], 'effective_note': r['effective_note'][:2000], 'is_current': True, 'pdf_url': v['url'], 'sort': code})
     if not have: continue
