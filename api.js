@@ -30,6 +30,14 @@ export const auth = {
   user: () => ses && ses.user,
   signIn: (email, password) => authCall('password', { email, password }),
   signOut: () => save(null),
+  // 自分のパスワードを変える（ログイン中の本人だけができる）
+  async setPassword(password) {
+    const t = await token();
+    const r = await fetch(`${URL0}/auth/v1/user`, { method: 'PUT', headers: { apikey: KEY, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.msg || j.error_description || `変えられなかった（${r.status}）`);
+    return j;
+  },
 };
 
 // q('scenes', 'select=*&order=sort') / q('summaries', 'paragraph_id=eq.x', { method: 'PATCH', body })
