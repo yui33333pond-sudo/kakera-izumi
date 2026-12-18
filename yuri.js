@@ -1,0 +1,331 @@
+// 유리：監査の基準を「場面・疑問・地図」から引く。わかったところが灯る
+// 起動を軽くするため、このファイルと api.js / data.js だけで動く（大きなライブラリは読まない）
+import { auth } from './api.js';
+import { live, demoStore } from './data.js';
+
+const demo = new URLSearchParams(location.search).has('demo');
+let D = live;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const app = $('#app');
+const PH = [['plan', '計画'], ['risk', 'リスク評価'], ['resp', 'リスク対応'], ['close', '完了・報告']];
+const STATE = { done: '確定', draft: '下書き', caution: '注意' };
+let HOME = null, RB = {}, ON = {}, SEL = null;
+
+const rgb = (hex) => { const h = (hex || '#8a8aa3').replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(','); };
+const col = (rb) => rgb(RB[rb]?.color);
+const lab = (l) => (/^\d/.test(l) ? `第${l}項` : /^F?A/.test(l) ? `${l}項` : l);
+const md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '');
+const ymd = (d) => (d ? `${+d.slice(0, 4)}年${+d.slice(5, 7)}月${+d.slice(8, 10)}日` : '');
+const stdName = (s) => (s ? `${RB[s.rulebook]?.name || ''}${s.rulebook === 'kanki' ? s.code : ' ' + s.code}` : '');
+const normLabel = (t) => t.trim().replace(/[０-９Ａ-Ｚ－]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/^第|項$/g, '').replace(/ー/g, '-').toUpperCase();
+const st = (r) => (r.sum ? r.sum.state : 'none');
+
+async function ensureHome() { if (!HOME) await loadHome(); }
+async function loadHome() {
+  HOME = await D.home();
+  RB = Object.fromEntries(HOME.rulebooks.map((r) => [r.key, r]));
+  HOME.std = new Map(HOME.standards.map((s) => [s.id, s]));
+}
+
+// ---------- 道順 ----------
+async function route() {
+  const [, a, b, c, d] = (location.hash.slice(1) || '/').split('/');
+  ON = {};
+  try {
+    if (!a) await home();
+    else if (a === 's') await scene(b);
+    else if (a === 'q') await (b === 'new' ? newQ(c) : card(b));
+    else if (a === 'm') await (c === 'cmp' ? compare(b, d) : standard(b, c));
+    else if (a === 'set') await settings();
+    else await home();
+  } catch (e) {
+    if (e.auth) return gate();
+    if (/schema cache|does not exist/.test(e.message)) {
+      app.innerHTML = `${top()}<div class="wrap narrow"><div class="warn">最初の準備がまだです。Supabase の SQL Editor で supabase/10_yuri.sql を1回だけ実行してください。</div><p><a class="lnk" href="old.html">しまったもの（前のユリ）を開く</a></p></div>`;
+      return;
+    }
+    app.innerHTML = `<div class="wrap"><p class="err">${esc(e.message)}</p><a class="lnk" href="#/">ホームへ</a></div>`;
+  }
+}
+const top = (title = '') => `<header class="bar"><a href="#/" class="logo" lang="ko">유리</a><span class="ttl">${title}</span><a href="#/set" class="ic" title="設定">⋯</a></header>`;
+const dot = (rb, manual) => `<i class="sq${manual ? ' dash' : ''}" style="--c:${manual ? '138,138,163' : col(rb)}"></i>`;
+
+// ---------- ホーム ----------
+async function home() {
+  await loadHome();
+  const d = HOME;
+  const prog = new Map(d.prog.map((p) => [p.standard_id, p]));
+  const heat = new Map(d.heat.map((x) => [x.standard_id, x.heat]));
+  const sp = new Map(d.sprog.map((x) => [x.scene_id, x]));
+  const rev = d.revs.map((r) => `<div class="notice" data-id="${r.id}">
+      <b>${esc(RB[r.rulebook]?.name || '')}${esc(r.code)}の改正が出ました</b>
+      <span>${r.published_on ? ymd(r.published_on) + '公表' : ''}${r.effective_note ? '・' + esc(r.effective_note) : ''}</span>
+      ${r.state === 'new' ? `<span class="q">入れていい？</span><button class="b y" data-a="take" data-id="${r.id}">入れる</button>${r.compare_url ? `<a class="lnk" href="${esc(r.compare_url)}" target="_blank" rel="noopener">新旧対照表 ↗</a>` : ''}`
+        : `<span class="q">Claude Code で「改正を入れて」と頼んでください</span>`}</div>`).join('');
+  const last = d.checks[0], lastOk = d.checks.find((c) => c.ok);
+  const stale = last && (!lastOk || Date.now() - new Date(lastOk.at) > 10 * 864e5);
+  const scenes = PH.map(([k, n]) => `<div class="ph"><h3>${n}</h3>${d.scenes.filter((s) => s.phase === k).map((s) => {
+    const p = sp.get(s.id) || { reqs: 0, done: 0 };
+    const on = SEL === s.id;
+    return `<button class="sc${on ? ' on' : ''}" data-a="sel" data-id="${s.id}"><span>${esc(s.name)}</span>${p.reqs ? `<small>${p.done}/${p.reqs}</small>` : ''}${on ? '<em>開く ›</em>' : ''}</button>`;
+  }).join('')}</div>`).join('');
+  const map = d.rulebooks.map((rb) => {
+    if (rb.kind === 'mark') return `<div class="mrow"><div class="mh">${dot(rb.key, true)}${esc(rb.name)}</div><div class="manual">中身は入れない。場面ごとに「見るところ」だけ</div></div>`;
+    const ss = d.standards.filter((s) => s.rulebook === rb.key);
+    if (!ss.length) return '';
+    return `<div class="mrow"><div class="mh">${dot(rb.key)}${esc(rb.name)}</div><div class="cells">${ss.map((s) => {
+      const p = prog.get(s.id) || { reqs: 0, done: 0 }, r = p.reqs ? p.done / p.reqs : 0, h = heat.get(s.id);
+      return `<a class="cell${r ? ' lit' : ''}${p.reqs ? '' : ' bone'}" data-std="${s.id}" href="#/m/${s.id}" style="--c:${rgb(rb.color)};--lv:${r.toFixed(2)}" title="${esc(s.name)}">
+        <b>${esc(s.code)}</b><span>${esc(s.name)}</span>${h ? `<i class="heat">×${h}</i>` : ''}</a>`;
+    }).join('')}</div></div>`;
+  }).join('');
+  const qs = d.qs.map(qRow).join('') || '<p class="mute">まだ疑問はありません</p>';
+  app.innerHTML = `${top()}<div class="wrap">
+    ${rev}${stale ? `<div class="warn">最近チェックできていません（最後：${md((lastOk || last).at.slice(0, 10))}）</div>` : ''}
+    <div class="find"><input id="find" type="search" placeholder="ことば・疑問・場面・基準をさがす" autocomplete="off" enterkeyhint="search"></div>
+    <div id="res" hidden></div>
+    <div id="body">
+      <section><h2>場面</h2><div class="phases">${scenes}</div></section>
+      <section><h2>地図</h2><div class="map">${map}</div></section>
+      <section class="two">
+        <div><h2>最近の疑問 <a class="add" href="#/q/new">＋ 書く</a></h2><div class="qs">${qs}</div></div>
+        <div><h2>ほかの棚</h2><div class="later">${['日記', '英語', '研修・読書'].map((n) => `<a href="old.html" class="ltile">${n}</a>`).join('')}<a href="old.html" class="ltile old">しまったもの</a></div></div>
+      </section>
+    </div></div>`;
+  const f = $('#find');
+  if (matchMedia('(pointer:fine)').matches || !SEL) f.focus({ preventScroll: true });
+  let t;
+  f.addEventListener('input', (e) => { if (e.isComposing) return; clearTimeout(t); t = setTimeout(() => find(f.value.trim()), 250); });
+  f.addEventListener('compositionend', () => { clearTimeout(t); t = setTimeout(() => find(f.value.trim()), 250); });
+  ON.sel = async (el) => {
+    const id = el.dataset.id;
+    if (SEL === id) { location.hash = `#/s/${id}`; return; }
+    SEL = id;
+    document.querySelectorAll('.sc.on').forEach((x) => { x.classList.remove('on'); x.querySelector('em')?.remove(); });
+    el.classList.add('on'); el.insertAdjacentHTML('beforeend', '<em>開く ›</em>');
+    const set = await D.sceneStds(id);
+    document.querySelectorAll('.cell').forEach((c) => c.classList.toggle('sel', set.has(c.dataset.std)));
+  };
+  ON.take = async (el) => { await D.takeRevision(el.dataset.id); await loadHome(); home(); };
+  if (SEL) { const set = await D.sceneStds(SEL); document.querySelectorAll('.cell').forEach((c) => c.classList.toggle('sel', set.has(c.dataset.std))); }
+}
+const qRow = (x) => `<a class="qrow${x.manual ? ' man' : ''}" href="#/q/${x.id}"><span>${esc(x.body)}</span><span class="cnt">×${x.count || 1}</span>${x.last_at ? `<small>${md(x.last_at)}</small>` : ''}</a>`;
+
+async function find(t) {
+  const res = $('#res'), body = $('#body');
+  if (!t) { res.hidden = true; body.hidden = false; return; }
+  const r = await D.search(t);
+  if ($('#find')?.value.trim() !== t) return;
+  const snip = (s) => { const s0 = String(s || '').replace(/\s+/g, ' '); const i = s0.toLowerCase().indexOf(t.toLowerCase()); return esc(s0.slice(Math.max(0, i - 24), i)) + `<mark>${esc(s0.substr(i, t.length))}</mark>` + esc(s0.slice(i + t.length, i + t.length + 40)); };
+  const pRow = (sid, pid, label, text, cls) => { const s = HOME.std.get(sid); return s ? `<a class="hit ${cls}" href="#/m/${sid}/${pid}">${dot(s.rulebook)}<b>${esc(stdName(s))} ${esc(lab(label))}</b><span>${text}</span></a>` : ''; };
+  const parts = [
+    r.qs.length && `<h3>疑問</h3>${r.qs.map(qRow).join('')}`,
+    r.sc.length && `<h3>場面</h3>${r.sc.map((s) => `<a class="hit" href="#/s/${s.id}"><b>${esc(s.name)}</b></a>`).join('')}`,
+    r.st.length && `<h3>基準</h3>${r.st.map((s) => `<a class="hit" href="#/m/${s.id}">${dot(s.rulebook)}<b>${esc(stdName(s))}</b><span>${esc(s.name)}</span></a>`).join('')}`,
+    r.sm.length && `<h3>要約</h3>${r.sm.filter((x) => x.para).map((x) => pRow(x.para.standard_id, x.para.id, x.para.label, snip(x.body), x.state)).join('')}`,
+    r.pr.length && `<h3>原文</h3>${r.pr.map((p) => pRow(p.standard_id, p.id, p.label, snip(p.body), 'orig')).join('')}`,
+  ].filter(Boolean);
+  res.innerHTML = parts.join('') || '<p class="mute">見つかりませんでした</p>';
+  res.hidden = false; body.hidden = true;
+}
+
+// ---------- 項の行（場面・マスで共通） ----------
+const rowHtml = (r, rb = 'kanki') => `<div class="row st-${st(r)}" data-pid="${r.pid}" style="--c:${col(rb)}">
+  <div class="rh" data-a="open"><b>${esc(lab(r.label))}</b><span class="sm">${r.sum ? esc(r.sum.body) : '<i>要約はまだ</i>'}</span>${r.sum && r.sum.state !== 'draft' ? `<small class="tag">${STATE[r.sum.state]}</small>` : ''}</div>
+  <div class="ex" hidden></div></div>`;
+
+function rowActions(rows, after) {
+  const byPid = new Map(rows.map((r) => [r.pid, r]));
+  ON.open = async (el) => {
+    const box = el.closest('.row'), ex = box.querySelector('.ex'), r = byPid.get(box.dataset.pid);
+    if (!ex.hidden) { ex.hidden = true; box.classList.remove('open'); return; }
+    box.classList.add('open'); ex.hidden = false;
+    if (!ex.dataset.done) {
+      ex.innerHTML = '<p class="mute">…</p>';
+      const p = await D.para(r.pid);
+      const kids = p.kids || [];
+      const app0 = kids.filter((k) => k.kind === 'app'), appx = kids.filter((k) => k.kind === 'appx');
+      ex.innerHTML = `<textarea class="sumin" rows="2" placeholder="1行でまとめる">${esc(r.sum?.body || '')}</textarea>
+        <div class="btns"><button class="b y" data-a="conf">${r.sum?.state === 'done' ? '直して確定' : '確定'}</button><button class="b" data-a="orig">▸ 原文</button>
+        ${r.sum?.state === 'done' ? '<button class="b ghost" data-a="unconf">下書きに戻す</button>' : ''}<small class="pg">${p.page ? p.page + 'ページ' : ''}</small></div>
+        <div class="orig" hidden>${esc(p.body)}</div>
+        ${app0.length ? `<details class="kids"><summary>▸ 適用指針 ${esc(app0[0].label)}${app0.length > 1 ? '–' + esc(app0.at(-1).label) : ''}（${app0.length}）</summary>${app0.map((k) => `<div class="kid"><b>${esc(k.label)}</b>${esc(k.body)}</div>`).join('')}</details>` : ''}
+        ${appx.length ? `<details class="kids"><summary>▸ 付録（${appx.length}）</summary>${appx.map((k) => `<div class="kid"><b>${esc(k.label)}</b>${esc(k.body)}</div>`).join('')}</details>` : ''}`;
+      ex.dataset.done = 1;
+      const ta = ex.querySelector('.sumin'); grow(ta); ta.addEventListener('input', () => grow(ta));
+    }
+  };
+  ON.orig = (el) => { const o = el.closest('.ex').querySelector('.orig'); o.hidden = !o.hidden; el.textContent = o.hidden ? '▸ 原文' : '▾ 原文をたたむ'; };
+  ON.conf = async (el) => {
+    const box = el.closest('.row'), r = byPid.get(box.dataset.pid), v = box.querySelector('.sumin').value.trim();
+    if (!v) { box.querySelector('.sumin').focus(); return; }
+    el.disabled = true;
+    await D.confirm(r.pid, v, !!r.sum && v !== r.sum.body, !!r.sum);
+    r.sum = { ...(r.sum || {}), body: v, state: 'done' };
+    redraw(box, r); HOME = null; after?.();
+  };
+  ON.unconf = async (el) => {
+    const box = el.closest('.row'), r = byPid.get(box.dataset.pid);
+    await D.unconfirm(r.pid); r.sum.state = 'draft'; redraw(box, r); HOME = null; after?.();
+  };
+  const redraw = (box, r) => { const n = document.createElement('div'); n.innerHTML = rowHtml(r, box.dataset.rb || 'kanki'); box.replaceWith(n.firstElementChild); };
+}
+const grow = (ta) => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
+const ratio = (rows) => { const req = rows.filter((r) => r.kind === 'req'); const n = req.filter((r) => st(r) === 'done').length; return `<div class="ratio"><b>${n}/${req.length}</b> 項が確定<div class="meter"><i style="width:${req.length ? (n / req.length) * 100 : 0}%"></i></div></div>`; };
+
+// ---------- 場面 ----------
+async function scene(id) {
+  await ensureHome();
+  const d = await D.scene(id), s = d.scene;
+  const groups = new Map();
+  for (const r of d.rows) { if (!groups.has(r.std)) groups.set(r.std, []); groups.get(r.std).push(r); }
+  const order = [...groups.keys()].sort((a, b) => String(HOME.std.get(a)?.sort).localeCompare(String(HOME.std.get(b)?.sort)));
+  const left = order.map((sid) => {
+    const sd = HOME.std.get(sid), rs = groups.get(sid).sort((a, b) => a.seq - b.seq);
+    return `<div class="grp"><a class="gh" href="#/m/${sid}">${dot(sd?.rulebook || 'kanki')}<b>${esc(stdName(sd))}</b><span>${esc(sd?.name || '')}</span></a>${rs.map((r) => rowHtml(r)).join('')}</div>`;
+  }).join('') || '<p class="mute">まだこの場面に項が振り分けられていません</p>';
+  const other = HOME.rulebooks.filter((rb) => rb.kind !== 'mark' && rb.key !== 'kanki').map((rb) => {
+    const xs = d.skel.filter((x) => x.std?.rulebook === rb.key);
+    return `<div class="pnl" style="--c:${rgb(rb.color)}"><h4>${dot(rb.key)}${esc(rb.name)}</h4>${xs.length ? xs.map((x) => `<a class="hit" href="#/m/${x.std.id}"><b>${esc(x.std.code)}</b><span>${esc(x.note || x.std.name)}</span></a>`).join('') : '<p class="mute">骨組みだけ（第2弾）</p>'}</div>`;
+  }).join('');
+  const phase = Object.fromEntries(PH)[s.phase];
+  app.innerHTML = `${top(`${phase} › ${esc(s.name)}`)}<div class="wrap">
+    <h1 class="h1">${esc(s.name)}<small>${phase}</small></h1>
+    ${ratio(d.rows)}<div class="cols"><div class="main">${left}</div>
+    <aside>
+      <div class="pnl man"><h4>${dot('', true)}法人マニュアル</h4><p>${s.manual_note ? '見るところ：' + esc(s.manual_note) : '<span class="mute">見るところをメモできます</span>'}</p></div>
+      ${other}
+      <div class="pnl"><h4>この場面の疑問</h4>${d.qs.map(qRow).join('') || '<p class="mute">まだありません</p>'}<a class="add" href="#/q/new/${s.id}">＋ この場面で疑問を書く</a></div>
+    </aside></div></div>`;
+  rowActions(d.rows, () => { $('.ratio').outerHTML = ratio(d.rows); });
+}
+
+// ---------- 基準（マス） ----------
+async function standard(id, focus) {
+  await ensureHome();
+  const d = await D.standard(id), s = d.std, rb = s.rulebook;
+  const vers = await D.versions(rb, s.code);
+  const req = d.rows.filter((r) => r.kind === 'req'), intro = d.rows.filter((r) => r.kind !== 'req');
+  app.innerHTML = `${top(esc(stdName(s)))}<div class="wrap">
+    <h1 class="h1" style="--c:${col(rb)}">${dot(rb)}${esc(stdName(s))}<span class="nm">${esc(s.name)}</span></h1>
+    <div class="meta">${s.version_label ? `<span>${esc(s.version_label)}</span>` : ''}${s.pdf_url ? `<a class="lnk" href="${esc(s.pdf_url)}" target="_blank" rel="noopener">原文PDF ↗</a>` : ''}
+      ${vers.length > 1 ? vers.filter((v) => v.id !== id).map((v) => `<a class="lnk" href="#/m/${id}/cmp/${v.id}">${esc(v.version_label || '別の版')}と比べる</a>`).join('') : ''}</div>
+    ${s.effective_note ? `<details class="eff"><summary>▸ 適用</summary><p>${esc(s.effective_note)}</p></details>` : ''}
+    ${ratio(d.rows)}<div class="cols"><div class="main">
+      ${req.length ? `<div class="grp">${req.map((r) => rowHtml(r, rb)).join('')}</div>` : '<p class="mute">項はまだ入っていません（骨組み）</p>'}
+      ${intro.length ? `<details class="kids"><summary>▸ 範囲・目的・定義・適用（${intro.length}）</summary><div class="grp">${intro.map((r) => rowHtml(r, rb)).join('')}</div></details>` : ''}
+    </div><aside>
+      <div class="pnl"><h4>場面</h4>${d.scenes.map((x) => `<a class="chip" href="#/s/${x.id}">${esc(x.name)}</a>`).join('') || '<p class="mute">—</p>'}</div>
+      <div class="pnl"><h4>疑問</h4>${d.qs.map(qRow).join('') || '<p class="mute">—</p>'}</div>
+    </aside></div></div>`;
+  document.querySelectorAll('.row').forEach((x) => (x.dataset.rb = rb));
+  rowActions(d.rows, () => { $('.ratio').outerHTML = ratio(d.rows); });
+  if (focus) { const el = document.querySelector(`.row[data-pid="${focus}"]`); if (el) { el.closest('details')?.setAttribute('open', ''); el.scrollIntoView({ block: 'center' }); ON.open(el.querySelector('.rh')).then(() => el.querySelector('[data-a=orig]')?.click()); } }
+}
+
+async function compare(id, other) {
+  await ensureHome();
+  const [a, b, A, B] = await Promise.all([D.standard(id), D.standard(other), D.rowsOf(id), D.rowsOf(other)]);
+  const lb = [...new Set([...A, ...B].filter((r) => r.kind === 'req').map((r) => r.label))];
+  const ma = new Map(A.map((r) => [r.label, r])), mb = new Map(B.map((r) => [r.label, r]));
+  app.innerHTML = `${top('版を比べる')}<div class="wrap"><h1 class="h1">${esc(stdName(a.std))}<small>${esc(b.std.version_label || '')} ⇄ ${esc(a.std.version_label || '')}</small></h1>
+    <div class="cmp">${lb.map((l) => { const x = mb.get(l), y = ma.get(l), same = x && y && x.body === y.body; return `<div class="cr${same ? ' same' : ''}"><b>${esc(lab(l))}${same ? '' : ' <em>変わった</em>'}</b><div>${esc(x?.body || '（なし）')}</div><div>${esc(y?.body || '（なし）')}</div></div>`; }).join('')}</div></div>`;
+}
+
+// ---------- 疑問カード ----------
+async function card(id) {
+  await ensureHome();
+  const d = await D.question(id), qq = d.q;
+  const links = d.links.map((l) => {
+    const s = l.std;
+    return `<div class="lk${l.manual ? ' man' : ''}">${dot(s?.rulebook, l.manual)}<div class="lt"><b>${l.manual ? '法人マニュアル' : esc(stdName(s))} ${l.para ? esc(lab(l.para.label)) : ''}</b><span>${esc(l.what || '')}</span>
+      ${l.para ? `<a class="lnk" href="#/m/${l.para.standard_id}/${l.para.id}">原文 ›</a>` : s ? `<a class="lnk" href="#/m/${s.id}">マス ›</a>` : ''}</div><button class="x" data-a="unlink" data-id="${l.id}" title="外す">×</button></div>`;
+  }).join('');
+  app.innerHTML = `${top('疑問')}<div class="wrap narrow">
+    <textarea class="qbody" id="qb" rows="1">${esc(qq.body)}</textarea>
+    <div class="ans"><h4>自分仕様の答え</h4><textarea id="qa" rows="2" placeholder="わかったことを、自分のことばで">${esc(qq.answer || '')}</textarea></div>
+    <h4 class="sub">見るところ</h4><div class="links">${links || '<p class="mute">まだありません</p>'}</div>
+    <details class="addl"><summary>＋ 見るところを足す</summary>
+      <div class="frm"><select id="ls"><option value="">基準を選ぶ</option><option value="manual">法人マニュアル</option></select>
+      <input id="ll" placeholder="項（例：7、A12）"><input id="lw" placeholder="何が書いてあるか（1行）"><button class="b y" data-a="link">足す</button><p class="err" id="lerr"></p></div></details>
+    <div class="cnt-box"><div class="big">×${qq.count || 1}</div><div><button class="b y" data-a="again">また出会った</button>
+      <input id="memo" placeholder="ひとことメモ（会社名は書かない）"></div></div>
+    <div class="dates">${d.enc.map((e) => `<span class="chip" title="${esc(e.memo || '')}">${md(e.at)}${e.memo ? ' ・' : ''}</span>`).join('')}</div>
+    ${d.enc.some((e) => e.memo) ? `<ul class="memos">${d.enc.filter((e) => e.memo).map((e) => `<li><small>${md(e.at)}</small> ${esc(e.memo)}</li>`).join('')}</ul>` : ''}
+    <div class="meta">場面：<select id="qs"><option value="">—</option>${HOME.scenes.map((s) => `<option value="${s.id}"${s.id === qq.scene_id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+  </div>`;
+  for (const t of ['#qb', '#qa']) { const ta = $(t); grow(ta); ta.addEventListener('input', () => grow(ta)); }
+  const save = (f) => D.saveQuestion(id, f).then(() => { HOME = null; });
+  $('#qb').addEventListener('change', (e) => e.target.value.trim() && save({ body: e.target.value.trim() }));
+  $('#qa').addEventListener('change', (e) => save({ answer: e.target.value.trim() || null }));
+  $('#qs').addEventListener('change', (e) => save({ scene_id: e.target.value || null }));
+  $('.addl').addEventListener('toggle', async () => {
+    if ($('#ls').options.length > 2) return;
+    const all = await D.standardsAll();
+    $('#ls').insertAdjacentHTML('beforeend', all.map((s) => `<option value="${s.id}">${esc(stdName(s))} ${esc(s.name.slice(0, 18))}</option>`).join(''));
+  }, { once: true });
+  ON.again = async (el) => { el.disabled = true; await D.again(qq, $('#memo').value.trim()); HOME = null; card(id); };
+  ON.unlink = async (el) => { await D.removeLink(el.dataset.id); card(id); };
+  ON.link = async () => {
+    const sv = $('#ls').value, l = normLabel($('#ll').value), what = $('#lw').value.trim();
+    if (!sv) return ($('#lerr').textContent = '基準を選んでください');
+    if (sv === 'manual') { if (!what) return ($('#lerr').textContent = '何を見るか書いてください'); await D.addLink(id, { manual: true, what, sort: d.links.length }); return card(id); }
+    let pid = null;
+    if (l) { const p = await D.findPara(sv, l); if (!p) return ($('#lerr').textContent = `${lab(l)}が見つかりません`); pid = p.id; }
+    await D.addLink(id, pid ? { paragraph_id: pid, what, sort: d.links.length } : { standard_id: sv, what, sort: d.links.length });
+    HOME = null; card(id);
+  };
+}
+
+function newQ(sceneId) {
+  return ensureHome().then(() => {
+    app.innerHTML = `${top('疑問を書く')}<div class="wrap narrow">
+      <textarea class="qbody" id="qb" rows="2" placeholder="何がわからなかった？"></textarea>
+      <div class="ans"><h4>自分仕様の答え（あとでいい）</h4><textarea id="qa" rows="2"></textarea></div>
+      <div class="meta">場面：<select id="qs"><option value="">—</option>${HOME.scenes.map((s) => `<option value="${s.id}"${s.id === sceneId ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+      <button class="b y wide" data-a="make">残す</button></div>`;
+    $('#qb').focus();
+    ON.make = async (el) => {
+      const b = $('#qb').value.trim(); if (!b) return $('#qb').focus();
+      el.disabled = true;
+      const r = await D.newQuestion(b, $('#qa').value.trim(), $('#qs').value);
+      HOME = null; location.replace(`#/q/${r.id}`);
+    };
+  });
+}
+
+// ---------- 設定 ----------
+async function settings() {
+  await loadHome();
+  app.innerHTML = `${top('設定')}<div class="wrap narrow">
+    <h4 class="sub">ルールブックの色</h4>${HOME.rulebooks.map((r) => `<label class="crow"><input type="color" value="${esc(r.color)}" data-k="${r.key}">${esc(r.name)}</label>`).join('')}
+    <h4 class="sub">ほか</h4><a class="lnk" href="old.html">しまったもの（前のユリ）</a>
+    ${demo ? '' : '<p><button class="b ghost" data-a="out">ログアウト</button></p>'}</div>`;
+  document.querySelectorAll('input[type=color]').forEach((i) => i.addEventListener('change', async () => { await D.setColor(i.dataset.k, i.value); HOME = null; }));
+  ON.out = () => { auth.signOut(); gate(); };
+}
+
+// ---------- ログイン ----------
+function gate() {
+  app.innerHTML = `<div class="gate"><div class="logo big" lang="ko">유리</div>
+    <form id="lf"><input type="email" id="em" autocomplete="username" placeholder="メールアドレス" required>
+    <input type="password" id="pw" autocomplete="current-password" placeholder="パスワード" required><button class="b y wide">入る</button><p class="err" id="ge"></p></form></div>`;
+  $('#lf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { await auth.signIn($('#em').value.trim(), $('#pw').value); route(); } catch (x) { $('#ge').textContent = x.message; }
+  });
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-a]');
+  if (el && ON[el.dataset.a]) { e.preventDefault(); ON[el.dataset.a](el, e); }
+});
+addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+
+(async () => {
+  if (demo) { D = await demoStore(); document.body.classList.add('demo'); }
+  if (!demo && !auth.signedIn()) return gate();
+  route();
+  if ('serviceWorker' in navigator && !demo) navigator.serviceWorker.register('./sw.js').catch(() => {});
+})();

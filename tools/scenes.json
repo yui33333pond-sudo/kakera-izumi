@@ -1,0 +1,41 @@
+{
+ "rulebooks": [
+  {"key": "kanki", "name": "監基報", "kind": "rule", "color": "#4FA8FF", "sort": 1},
+  {"key": "jsox", "name": "J-SOX", "kind": "rule", "color": "#9B7BFF", "sort": 2},
+  {"key": "kaiji", "name": "開示規則", "kind": "rule", "color": "#FF5FA8", "sort": 3},
+  {"key": "gakko", "name": "学校法人会計", "kind": "rule", "color": "#3FD0C0", "sort": 4},
+  {"key": "manual", "name": "法人マニュアル", "kind": "mark", "color": "#8A8AA3", "sort": 5}
+ ],
+ "scenes": [
+  {"key": "yobi", "phase": "plan", "name": "予備的な活動", "manual_note": "契約の受嘱・継続の手続、独立性の確認の様式"},
+  {"key": "houshin", "phase": "plan", "name": "基本的な方針", "manual_note": "監査計画書の様式"},
+  {"key": "touron", "phase": "plan", "name": "チーム内討議", "manual_note": "討議の記録の様式"},
+  {"key": "juyosei", "phase": "plan", "name": "重要性", "manual_note": "重要性の基準値の決め方（指標と割合）"},
+  {"key": "kankyo", "phase": "risk", "name": "企業と環境の理解", "manual_note": null},
+  {"key": "seibi", "phase": "risk", "name": "内部統制の理解（整備）", "manual_note": "整備評価の調書の様式"},
+  {"key": "shikibetsu", "phase": "risk", "name": "リスクの識別と評価", "manual_note": "リスク評価の様式"},
+  {"key": "unyo", "phase": "resp", "name": "運用評価", "manual_note": "サンプルの件数、頻度ごとの取り方"},
+  {"key": "jissho", "phase": "resp", "name": "実証手続", "manual_note": "サンプルの件数の決め方"},
+  {"key": "shiwake", "phase": "resp", "name": "仕訳テスト", "manual_note": "仕訳の抽出条件"},
+  {"key": "mitsumori", "phase": "resp", "name": "会計上の見積り", "manual_note": null},
+  {"key": "tasha", "phase": "resp", "name": "他者の作業の利用", "manual_note": null},
+  {"key": "group", "phase": "resp", "name": "グループ監査", "manual_note": null},
+  {"key": "gohatsu", "phase": "close", "name": "後発事象・継続企業", "manual_note": null},
+  {"key": "hyoka", "phase": "close", "name": "虚偽表示の評価", "manual_note": "未修正の虚偽表示の集計の様式"},
+  {"key": "fubi", "phase": "close", "name": "不備の伝達・監査役等", "manual_note": null},
+  {"key": "kakunin", "phase": "close", "name": "経営者確認書", "manual_note": "経営者確認書のひな形"},
+  {"key": "iken", "phase": "close", "name": "意見と監査報告書", "manual_note": "監査報告書のひな形、審査の手続"},
+  {"key": "chosho", "phase": "close", "name": "監査調書", "manual_note": "調書の整理・保存のルール"}
+ ],
+ "order": ["200", "210", "220", "230", "300", "320", "315", "250", "550", "402", "610", "620", "330", "500", "501", "505", "520", "530", "540", "510", "600", "450", "560", "570", "580", "265", "260", "700", "701", "705", "706", "710", "720", "800", "805", "810", "900", "910", "240"],
+ "skeleton": [
+  {"rulebook": "jsox", "code": "基準", "name": "財務報告に係る内部統制の評価及び監査の基準", "sort": "1"},
+  {"rulebook": "jsox", "code": "実施基準", "name": "財務報告に係る内部統制の評価及び監査に関する実施基準", "sort": "2"},
+  {"rulebook": "jsox", "code": "報告書第1号", "name": "財務報告内部統制監査基準報告書第1号", "sort": "3"},
+  {"rulebook": "kaiji", "code": "財規", "name": "財務諸表等の用語、様式及び作成方法に関する規則", "sort": "1"},
+  {"rulebook": "kaiji", "code": "計算規則", "name": "会社計算規則", "sort": "2"},
+  {"rulebook": "kaiji", "code": "会計基準", "name": "企業会計基準（各基準）", "sort": "3"},
+  {"rulebook": "gakko", "code": "会計基準", "name": "学校法人会計基準", "sort": "1"},
+  {"rulebook": "gakko", "code": "私学監査", "name": "私立学校振興助成法に基づく監査", "sort": "2"}
+ ]
+}

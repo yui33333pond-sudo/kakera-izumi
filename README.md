@@ -163,6 +163,26 @@ APIは使わない。Claude Code が `content/` に取り込み用のファイ�
 3. `tryIt` を実行 → ドライブの「유리バックアップ」に `yuri-日付.json` ができる。ログに表ごとの件数
 4. `setup` を実行 → 毎週日曜の朝4時ごろに自動で。古いものは12個を超えたらゴミ箱へ
 
+## 11. 作り直し（第1弾）：基準を場面・疑問・地図から引く
+
+画面は `index.html` + `yuri.js` / `data.js` / `api.js` / `yuri.css` だけ（起動を軽く）。前の棚・私語訳は `old.html`（「しまったもの」）にそのまま残る。
+
+**最初に1回だけ（本人）**
+1. Supabase の SQL Editor で `supabase/10_yuri.sql` を実行する。
+2. `yuri-login.example` をコピーして `.yuri-login` を作り、自分のメールとパスワードを書く（チャットには貼らない。`.gitignore` 済み）。
+3. GitHub のリポジトリ → Settings → Secrets and variables → Actions に `YURI_EMAIL` と `YURI_PASSWORD` を入れる（毎週の改正チェック用）。
+
+**取り込み（Claude Code に頼む）**：「続きをやって」で `tools/ingest.py next` を順に進める。
+- `python3 tools/ingest.py setup` … ルールブック・場面・骨組み
+- `python3 tools/ingest.py next 3` … 流れの順（`tools/scenes.json` の order。240 は最後）
+- `python3 tools/ingest.py status` … どこまで終わったか（`content/kanki/progress.json`）
+- 場面の振り分けと1行の要約の下書きは `content/kanki/<番号>/draft.json`（Claude Code が書く）。確定・直した要約は上書きしない。
+- 改正：アプリで「入れる」を押したあと「改正を入れて」と頼む → `python3 tools/ingest.py 315 --from 2027-04-01`。要約は同じ項番号へ引き継ぎ、本文が変わった確定の項は「注意」。適用日までは前の版が表。
+
+**改正の検知**：`.github/workflows/detect.yml` が毎週月曜 6:00 に `tools/detect.py` を動かす（確定した改正だけ）。結果は `checks` に残り、10日以上成功がないとホームに「最近チェックできていません」。
+
+**お試し**：`?demo`（`demo-yuri.json`。作り直しは `python3 tools/make_demo.py`）。
+
 ## 図の書き方
 
 私語訳と一緒に、節ごとに1つ。形は5つ。色は意味で固定（含む＝緑 `in`、含まない＝橙 `out`、付箋＝黄 `note`）。書き方は `diagram.js` の先頭。
@@ -184,7 +204,8 @@ APIは使わない。Claude Code が `content/` に取り込み用のファイ�
 
 | ファイル | 役割 |
 |---|---|
-| `index.html` / `style.css` | 画面 |
+| `index.html` / `yuri.js` / `data.js` / `api.js` / `yuri.css` | 画面（作り直し後） |
+| `old.html` / `app.js` / `style.css` | しまったもの（前の画面） |
 | `app.js` | ダッシュボード・棚・箱・予習・探す・付箋・前の泉の納め直し |
 | `library.js` | 書庫の並び（棚・階層・箱）、アサーション軸、ラベル、地図の4段 |
 | `diagram.js` | 図を描く |

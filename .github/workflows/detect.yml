@@ -1,0 +1,17 @@
+name: 改正の検知
+on:
+  schedule:
+    - cron: '0 21 * * 0'   # 毎週月曜 6:00（日本時間）
+  workflow_dispatch: {}
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python3 tools/detect.py
+        env:
+          YURI_EMAIL: ${{ secrets.YURI_EMAIL }}
+          YURI_PASSWORD: ${{ secrets.YURI_PASSWORD }}

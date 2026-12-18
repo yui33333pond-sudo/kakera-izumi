@@ -1,0 +1,4 @@
+# このファイルを「.yuri-login」という名前でコピーして、自分で書き換える（チャットには貼らない）
+# GitHub には上がらない（.gitignore 済み）
+YURI_EMAIL=you@example.com
+YURI_PASSWORD=ここにパスワード
