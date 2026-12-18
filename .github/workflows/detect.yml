@@ -1,7 +1,6 @@
 name: 改正の検知
+# JICPA が GitHub のサーバーからの読み込みを断る（403）ため、毎週の実行は Mac の launchd で行う。ここは手動の予備
 on:
-  schedule:
-    - cron: '0 21 * * 0'   # 毎週月曜 6:00（日本時間）
   workflow_dispatch: {}
 jobs:
   detect:
