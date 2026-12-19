@@ -1,5 +1,5 @@
 // 画面が使う読み書き。本物（Supabase）とお試し（?demo：content/demo.json をメモリで）の2つ
-import { q, enc } from './api.js?v=21';
+import { q, enc } from './api.js?v=22';
 
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const one = (x) => (Array.isArray(x) ? x[0] || null : x || null);
@@ -45,6 +45,19 @@ export const live = {
     else await q('summaries', '', { method: 'POST', body: { paragraph_id: pid, ...f } });
   },
   async unconfirm(pid) { await q('summaries', `paragraph_id=eq.${pid}`, { method: 'PATCH', body: { state: 'draft', confirmed_at: null } }); },
+  // 仕事の記録（見た回数・確認した日）は kv 'work' に1行で
+  async workLog() { return ((await q('kv', 'select=value&key=eq.work'))[0] || {}).value || {}; },
+  async saveWorkLog(v) { await q('kv', 'on_conflict=user_id,key', { method: 'POST', body: { key: 'work', value: v, updated_at: new Date().toISOString() }, prefer: 'resolution=merge-duplicates,return=minimal' }); },
+  // 作業を「確認した」→ 根拠の項にも色をつける（要約がなければ空のまま確定）
+  async markDone(pids) {
+    if (!pids.length) return;
+    const now = new Date().toISOString();
+    const have = new Set((await q('summaries', `select=paragraph_id&paragraph_id=in.(${pids.join(',')})`)).map((x) => x.paragraph_id));
+    if (have.size) await q('summaries', `paragraph_id=in.(${[...have].join(',')})&state=neq.done`, { method: 'PATCH', body: { state: 'done', confirmed_at: now } });
+    const add = pids.filter((p) => !have.has(p)).map((p) => ({ paragraph_id: p, body: '', state: 'done', confirmed_at: now }));
+    if (add.length) await q('summaries', '', { method: 'POST', body: add });
+  },
+  async paraState(pids) { return pids.length ? q('summaries', `select=paragraph_id,state&paragraph_id=in.(${pids.join(',')})`) : []; },
   async standard(id) {
     const [s, rows, sp, ql1, ql2] = await Promise.all([
       q('standards', `select=*&id=eq.${id}`),
@@ -107,6 +120,7 @@ export async function demoStore() {
   const D = await fetch('demo-yuri.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) || {};
   const T = Object.assign({ rulebooks: [], standards: [], paragraphs: [], summaries: [], scenes: [], scene_paragraphs: [], scene_standards: [], questions: [], question_links: [], encounters: [], revisions: [], checks: [] }, D);
   const id = () => crypto.randomUUID();
+  let WL = {};
   const P = new Map(T.paragraphs.map((p) => [p.id, p]));
   const S = () => new Map(T.summaries.map((s) => [s.paragraph_id, s]));
   const std = (x) => T.standards.find((s) => s.id === x);
@@ -131,6 +145,10 @@ export async function demoStore() {
     async para(pid) { const p = P.get(pid); return { ...p, kids: T.paragraphs.filter((x) => x.parent_id === pid) }; },
     async confirm(pid, body, edited) { const s = S().get(pid); const f = { body, state: 'done', confirmed_at: new Date().toISOString(), edited }; s ? Object.assign(s, f) : T.summaries.push({ paragraph_id: pid, ...f }); },
     async unconfirm(pid) { Object.assign(S().get(pid) || {}, { state: 'draft', confirmed_at: null }); },
+    async workLog() { return WL; },
+    async saveWorkLog(v) { WL = v; },
+    async markDone(pids) { const sm = S(); for (const p of pids) { const x = sm.get(p); if (x) Object.assign(x, { state: 'done' }); else T.summaries.push({ paragraph_id: p, body: '', state: 'done' }); } },
+    async paraState(pids) { const sm = S(); return pids.map((p) => sm.get(p) && { paragraph_id: p, state: sm.get(p).state }).filter(Boolean); },
     async standard(sid) {
       const sm = S(), rows = T.paragraphs.filter((p) => p.standard_id === sid && (p.kind === 'req' || p.kind === 'intro')).map((p) => row(p, sm));
       const pids = new Set(T.paragraphs.filter((p) => p.standard_id === sid).map((p) => p.id));

@@ -1,7 +1,7 @@
 // 유리：監査の基準を「場面・疑問・地図」から引く。わかったところが灯る
 // 起動を軽くするため、このファイルと api.js / data.js だけで動く（大きなライブラリは読まない）
-import { auth } from './api.js?v=21';
-import { live, demoStore } from './data.js?v=21';
+import { auth } from './api.js?v=22';
+import { live, demoStore } from './data.js?v=22';
 
 const demo = new URLSearchParams(location.search).has('demo');
 let D = live;
@@ -38,6 +38,11 @@ async function route() {
     else if (a === 'w') await home();
     else if (a === 'l') await learn();
     else if (a === 'k') await kaiji();
+    else if (a === 't') await stagePage(b);
+    else if (a === 'a') await acctPage(b);
+    else if (a === 'i') await itemPage(b);
+    else if (a === 'p') await topics();
+    else if (a === 'n') await kijun();
     else if (a === 's') await scene(b);
     else if (a === 'q') await (b === 'new' ? newQ(c) : card(b));
     else if (a === 'm') await (c === 'cmp' ? compare(b, d) : standard(b, c));
@@ -55,7 +60,7 @@ async function route() {
     app.innerHTML = `<div class="wrap"><p class="err">${esc(e.message)}</p><a class="lnk" href="#/">ホームへ</a></div>`;
   }
 }
-const UP = { k: ['#/w', '仕事'], s: ['#/w', '仕事'], q: ['#/w', '仕事'], m: ['#/w', '仕事'], b: ['#/l', '学び＆雑メモ'] };
+const UP = { t: ['#/w', '仕事'], a: ['#/w', '仕事'], i: ['#/w', '仕事'], p: ['#/w', '仕事'], n: ['#/w', '仕事'], k: ['#/p', 'トピック'], s: ['#/w', '仕事'], q: ['#/w', '仕事'], m: ['#/w', '仕事'], b: ['#/l', '学び＆雑メモ'] };
 const top = (title = '') => { const u = UP[(location.hash.split('/')[1] || '')]; return `<header class="bar"><a href="#/" class="logo" lang="ko">유리</a><span class="ttl">${u ? `<a class="up" href="${u[0]}">${u[1]}</a> › ` : ''}${title}</span><a href="#/set" class="ic" title="設定">⋯</a></header>`; };
 const dot = (rb, manual) => `<i class="sq${manual ? ' dash' : ''}" style="--c:${manual ? '138,138,163' : col(rb)}"></i>`;
 
@@ -80,7 +85,6 @@ async function learn() {
 }
 
 // ---------- 仕事 ----------
-const TASKS = [['#/k', '開示（注記）', '会社の形を選ぶと、必要な注記が根拠つきで全部出る'], [null, '売上の詳細テスト'], [null, '会計上の見積り（減損・引当金・税効果）'], [null, '連結']];
 
 // 開示：会社の形を選ぶ → 有報（連結・単体）と会社法（個別・連結注記表）で要る注記が全部出る。条文はその場で開く
 let KJ = null;
@@ -133,12 +137,30 @@ async function kaiji() {
     box.innerHTML = full ? `<div class="kot"><b>${esc(el.dataset.law)} ${esc(art(el.dataset.l))}</b><a class="lnk" href="#/m/${s0}/${p.id}">この法令で見る ›</a></div><div class="orig">${esc(full.body)}</div>` : '<p class="mute">原文がまだ入っていません</p>';
   };
 }
+// ---------- 仕事：時期 × 科目。作業ごとに根拠（監基報など）。見た回数と確認を記録 ----------
+let WK = null, WL = null;
+const LC = { a: '58,184,255', i: '200,139,255', d: '255,79,163' };
+const OKC = '56,224,195';
+async function work() {
+  WK ||= await fetch('data/work.json').then((r) => r.json());
+  WL ||= (await D.workLog()) || {};
+}
+const nm = (arr, k) => (arr.find((x) => x[0] === k) || [])[1] || '';
+const wl = (id) => WL[id] || {};
+const saveWL = () => D.saveWorkLog(WL).catch(() => {});
+const vw = (n = 0) => `<span class="vw" title="見た回数">${[0, 1, 2, 3, 4].map((i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}${n > 5 ? `<b>${n}</b>` : ''}</span>`;
+const bar = (a, b) => `<span class="lb"><i style="width:${b ? Math.round((a / b) * 100) : 0}%"></i></span><span class="u">${a}/${b}</span>`;
+const itemRow = (it, sub) => {
+  const w = wl(it.id);
+  return `<a class="wi${w.ok ? ' ok' : ''}" href="#/i/${it.id}" style="--c:${LC[it.lens]}"><span class="wln">${nm(WK.lens, it.lens)}</span><span class="wn">${esc(it.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${vw(w.n)}<span class="ck">${w.ok ? '✓' : '○'}</span></a>`;
+};
+const refName = (r) => (r.rb === 'kanki' ? `監基報${r.code}` : r.rb === 'jsox' ? `J-SOX ${r.code}` : r.code);
+const refLab = (r) => `${refName(r)} ${r.rb === 'kaiji' ? art(r.l) : r.rb === 'kanki' ? lab(r.l) : r.l}`;
+const sidOf = (r) => HOME.standards.find((x) => x.rulebook === r.rb && x.code === r.code)?.id;
+
 async function home() {
-  await loadHome();
+  await loadHome(); await work();
   const d = HOME;
-  const prog = new Map(d.prog.map((p) => [p.standard_id, p]));
-  const heat = new Map(d.heat.map((x) => [x.standard_id, x.heat]));
-  const sp = new Map(d.sprog.map((x) => [x.scene_id, x]));
   const rev = d.revs.map((r) => `<div class="notice" data-id="${r.id}">
       <b>${esc(RB[r.rulebook]?.name || '')}${esc(r.code)}の改正が出ました</b>
       <span>${r.published_on ? ymd(r.published_on) + '公表' : ''}${r.effective_note ? '・' + esc(r.effective_note) : ''}</span>
@@ -146,6 +168,110 @@ async function home() {
         : `<span class="q">Claude Code で「改正を入れて」と頼んでください</span>`}</div>`).join('');
   const last = d.checks[0], lastOk = d.checks.find((c) => c.ok);
   const stale = last && (!lastOk || Date.now() - new Date(lastOk.at) > 10 * 864e5);
+  const items = WK.items, ok = items.filter((i) => wl(i.id).ok).length, seen = items.filter((i) => wl(i.id).n).length;
+  const lastId = Object.entries(WL).filter(([, v]) => v.last).sort((a, b) => b[1].last.localeCompare(a[1].last))[0]?.[0];
+  const lastIt = items.find((i) => i.id === lastId);
+  const doors = [['#/t', '時期で見る', '契約・計画 → リスク評価 → 対応 → 決算・開示 → 完了・報告', LC.a],
+    ['#/a', '科目で見る', '売上・棚卸資産・固定資産・見積り・金融商品・税効果・連結…', LC.i],
+    ['#/p', 'トピック', '比べる・疑問・開示の網羅', LC.d],
+    ['#/n', '基準', '監基報・J-SOX・財規の原文と地図', OKC]];
+  app.innerHTML = `${top('仕事')}<div class="wrap narrow">
+    ${rev}${stale ? `<div class="warn">最近チェックできていません（最後：${md((lastOk || last).at.slice(0, 10))}）</div>` : ''}
+    <div class="find"><input id="find" type="search" placeholder="さがす（作業・ことば・基準）" autocomplete="off" enterkeyhint="search"></div>
+    <div id="res" hidden></div>
+    <div id="body">
+      <div class="stat"><div><small>確認</small>${bar(ok, items.length)}</div><div><small>見た</small>${bar(seen, items.length)}</div></div>
+      <div class="wdoors">${doors.map(([h, n, sub, c]) => `<a class="wdoor" href="${h}" style="--c:${c}"><b>${n}</b><span>${sub}</span><em>›</em></a>`).join('')}</div>
+      ${lastIt ? `<h2>つづき</h2>${itemRow(lastIt, nm(WK.stages, lastIt.stage) + '・' + nm(WK.accts, lastIt.acct))}` : ''}
+    </div></div>`;
+  const f = $('#find');
+  let t;
+  f.addEventListener('input', (e) => { if (e.isComposing) return; clearTimeout(t); t = setTimeout(() => find(f.value.trim()), 250); });
+  f.addEventListener('compositionend', () => { clearTimeout(t); t = setTimeout(() => find(f.value.trim()), 250); });
+  ON.take = async (el) => { await D.takeRevision(el.dataset.id); await loadHome(); home(); };
+}
+
+const stageTabs = (cur) => `<div class="seg5">${WK.stages.map(([k, n], i) => { const xs = WK.items.filter((x) => x.stage === k); return `<a class="sg${k === cur ? ' on' : ''}" href="#/t/${k}"><b>${i + 1}</b><span>${n}</span><small>${xs.filter((x) => wl(x.id).ok).length}/${xs.length}</small></a>`; }).join('')}</div>`;
+async function stagePage(k) {
+  await ensureHome(); await work();
+  k = WK.stages.some((x) => x[0] === k) ? k : localStorage.getItem('yuri-stage') || 'plan';
+  localStorage.setItem('yuri-stage', k);
+  const xs = WK.items.filter((x) => x.stage === k);
+  const groups = WK.accts.map(([a, n]) => { const ys = xs.filter((x) => x.acct === a); return ys.length ? `<h3 class="wg">${n}</h3>${ys.map((y) => itemRow(y)).join('')}` : ''; }).join('');
+  app.innerHTML = `${top('時期で見る')}<div class="wrap narrow">${stageTabs(k)}${legend()}${groups}</div>`;
+}
+const legend = () => `<div class="lgd">${WK.lens.map(([k, n]) => `<span style="--c:${LC[k]}"><i></i>${n}</span>`).join('')}<span class="vwl">${vw(2)}見た回数</span><span>✓ 確認</span></div>`;
+async function acctPage(k) {
+  await ensureHome(); await work();
+  if (!k) {
+    app.innerHTML = `${top('科目で見る')}<div class="wrap narrow"><div class="alist">${WK.accts.map(([a, n]) => {
+      const ys = WK.items.filter((x) => x.acct === a), ok = ys.filter((y) => wl(y.id).ok).length;
+      const lens = WK.lens.map(([l]) => `<i style="--c:${LC[l]}" class="${ys.some((y) => y.lens === l) ? 'on' : ''}"></i>`).join('');
+      return `<a class="arow" href="#/a/${a}"><span class="wn">${n}</span><span class="ld">${lens}</span>${bar(ok, ys.length)}<em>›</em></a>`;
+    }).join('')}</div></div>`;
+    return;
+  }
+  const ys = WK.items.filter((x) => x.acct === k);
+  app.innerHTML = `${top(`<a class="up" href="#/a">科目で見る</a> › ${esc(nm(WK.accts, k))}`)}<div class="wrap narrow"><h1 class="h1">${esc(nm(WK.accts, k))}</h1>${legend()}
+    ${WK.stages.map(([s, n], i) => { const zs = ys.filter((y) => y.stage === s); return zs.length ? `<h3 class="wg"><b>${i + 1}</b> ${n}</h3>${zs.map((z) => itemRow(z)).join('')}` : ''; }).join('')}</div>`;
+}
+
+async function itemPage(id, again) {
+  await ensureHome(); await work();
+  const it = WK.items.find((x) => x.id === id);
+  if (!it) { location.hash = '#/w'; return; }
+  if (!again) { const w = { ...wl(id) }; w.n = (w.n || 0) + 1; w.last = new Date().toISOString(); WL[id] = w; saveWL(); }
+  const w = wl(id);
+  const same = WK.items.filter((x) => x.stage === it.stage), i = same.indexOf(it), prev = same[i - 1], next = same[i + 1];
+  const flow = WK.items.filter((x) => x.acct === it.acct && x.id !== id && it.acct !== 'all');
+  app.innerHTML = `${top(`<a class="up" href="#/t/${it.stage}">${nm(WK.stages, it.stage)}</a> › <a class="up" href="#/a/${it.acct}">${nm(WK.accts, it.acct)}</a>`)}<div class="wrap narrow">
+    <div class="ihd" style="--c:${LC[it.lens]}"><span class="wln">${nm(WK.lens, it.lens)}</span><h1>${esc(it.name)}</h1><p>${esc(it.what)}</p></div>
+    <div class="ist"><button class="okb${w.ok ? ' on' : ''}" data-a="wok">${w.ok ? '✓ 確認した' : '○ 確認する'}</button><span>${vw(w.n)}<small>${w.n || 0}回目</small></span>${w.ok ? `<small class="mute">${md(w.ok)} 確認</small>` : ''}</div>
+    ${it.go ? `<a class="wi" href="${it.go}" style="--c:${LC.d}"><span class="wn">会社の形を選んで、要る注記を全部見る</span><em>›</em></a>` : ''}
+    ${it.refs.length ? `<h2>根拠</h2><div class="refs">${it.refs.map((r, j) => `<div class="ref" data-j="${j}" style="--c:${col(r.rb)}"><button class="rfh" data-a="ropen" data-j="${j}"><span class="st"></span><b>${esc(refLab(r))}</b><em>▸</em></button><div class="rfb" hidden></div></div>`).join('')}</div><p class="mute">確認すると、根拠の項にも色がつきます（基準のページで見えます）</p>` : ''}
+    <div class="pn">${prev ? `<a href="#/i/${prev.id}">‹ ${esc(prev.name)}</a>` : '<span></span>'}${next ? `<a href="#/i/${next.id}">${esc(next.name)} ›</a>` : ''}</div>
+    ${flow.length ? `<h2>${esc(nm(WK.accts, it.acct))}の流れ</h2>${flow.map((x) => itemRow(x, nm(WK.stages, x.stage))).join('')}` : ''}
+  </div>`;
+  // 根拠の項を探して、確定済みなら印
+  const ps = await Promise.all(it.refs.map(async (r) => { const sid = sidOf(r); return sid ? D.findPara(sid, r.l).then((p) => p && { ...p, sid }) : null; }));
+  const states = new Map((await D.paraState(ps.filter(Boolean).map((p) => p.id))).map((x) => [x.paragraph_id, x.state]));
+  ps.forEach((p, j) => { const el = document.querySelector(`.ref[data-j="${j}"]`); if (el && p && states.get(p.id) === 'done') el.classList.add('done'); });
+  ON.ropen = async (el) => {
+    const j = +el.dataset.j, box = el.parentNode.querySelector('.rfb'), p = ps[j];
+    if (!box.hidden) { box.hidden = true; el.querySelector('em').textContent = '▸'; return; }
+    box.hidden = false; el.querySelector('em').textContent = '▾';
+    if (box.dataset.done) return;
+    box.innerHTML = '<p class="mute">…</p>';
+    const full = p && await D.para(p.id);
+    box.innerHTML = full ? `<div class="orig">${esc(full.body)}</div><a class="lnk" href="#/m/${p.sid}/${p.id}">この基準で見る ›</a>` : '<p class="mute">原文がまだ入っていません</p>';
+    box.dataset.done = 1;
+  };
+  ON.wok = async (el) => {
+    el.disabled = true;
+    const v = { ...wl(id) };
+    if (v.ok) v.ok = null;
+    else { v.ok = new Date().toISOString().slice(0, 10); await D.markDone(ps.filter(Boolean).map((p) => p.id)); HOME = null; }
+    WL[id] = v; await saveWL();
+    itemPage(id, true);
+  };
+}
+
+async function topics() {
+  await loadHome(); await work();
+  const d = HOME, rbOf = (sid) => HOME.std.get(sid)?.rulebook;
+  const cmp = (d.allq || []).filter((x) => new Set(x.stds.map(rbOf).filter(Boolean)).size >= 2);
+  app.innerHTML = `${top('トピック')}<div class="wrap narrow">
+    <a class="wdoor" href="#/k" style="--c:${LC.d}"><b>開示の網羅</b><span>会社の形を選ぶと、要る注記が根拠つきで全部出る</span><em>›</em></a>
+    <h2>比べる</h2>${cmp.length ? `<div class="cmplist one">${cmp.map((x) => `<a class="cmpi" href="#/q/${x.id}">${[...new Set(x.stds.map(rbOf).filter(Boolean))].map((rb) => dot(rb)).join('')}<span>${esc(x.body)}</span></a>`).join('')}</div>` : '<p class="mute">まだありません</p>'}
+    <h2>疑問 <a class="add" href="#/q/new">＋ 書く</a></h2><div class="qs">${d.qs.map(qRow).join('') || '<p class="mute">まだ疑問はありません</p>'}</div>
+  </div>`;
+}
+async function kijun() {
+  await loadHome();
+  const d = HOME;
+  const prog = new Map(d.prog.map((p) => [p.standard_id, p]));
+  const heat = new Map(d.heat.map((x) => [x.standard_id, x.heat]));
+  const sp = new Map(d.sprog.map((x) => [x.scene_id, x]));
   const scenes = PH.map(([k, n]) => `<div class="ph"><h3>${n}</h3>${d.scenes.filter((s) => s.phase === k).map((s) => {
     const p = sp.get(s.id) || { reqs: 0, done: 0 };
     const on = SEL === s.id;
@@ -161,28 +287,9 @@ async function home() {
         <b>${esc(s.code)}</b><span>${esc(s.name)}</span>${h ? `<i class="heat">×${h}</i>` : ''}</a>`;
     }).join('')}</div></div>`;
   }).join('');
-  const rbOf = (sid) => HOME.std.get(sid)?.rulebook;
-  const cmp = (d.allq || []).filter((x) => new Set(x.stds.map(rbOf).filter(Boolean)).size >= 2);
-  const cmpHtml = cmp.length ? `<h2>比べる <span class="mute">財表監査 ⇄ J-SOX</span></h2><div class="cmplist one">${cmp.map((x) => `<a class="cmpi" href="#/q/${x.id}">${[...new Set(x.stds.map(rbOf).filter(Boolean))].map((rb) => dot(rb)).join('')}<span>${esc(x.body)}</span></a>`).join('')}</div>` : '';
-  const qs = d.qs.map(qRow).join('') || '<p class="mute">まだ疑問はありません</p>';
-  app.innerHTML = `${top('仕事')}<div class="wrap">
-    ${rev}${stale ? `<div class="warn">最近チェックできていません（最後：${md((lastOk || last).at.slice(0, 10))}）</div>` : ''}
-    <div class="find"><input id="find" type="search" placeholder="ことば・疑問・場面・基準をさがす" autocomplete="off" enterkeyhint="search"></div>
-    <div id="res" hidden></div>
-    <div id="body">
-      <section><h2>今からやること</h2><div class="tasks">${TASKS.map(([h, n, sub]) => h ? `<a class="task" href="${h}"><b>${n}</b><span>${sub}</span></a>` : `<div class="task soon"><b>${n}</b><span>準備中</span></div>`).join('')}</div></section>
-      <section><h2>監査の流れから</h2><div class="phases">${scenes}</div></section>
-      <section><h2>地図</h2><div class="map">${map}</div></section>
-      <section class="two">
-        <div><h2>最近の疑問 <a class="add" href="#/q/new">＋ 書く</a></h2><div class="qs">${qs}</div></div>
-        <div>${cmpHtml || '<h2>比べる</h2><p class="mute">まだありません</p>'}</div>
-      </section>
-    </div></div>`;
-  const f = $('#find');
-  if (matchMedia('(pointer:fine)').matches || !SEL) f.focus({ preventScroll: true });
-  let t;
-  f.addEventListener('input', (e) => { if (e.isComposing) return; clearTimeout(t); t = setTimeout(() => find(f.value.trim()), 250); });
-  f.addEventListener('compositionend', () => { clearTimeout(t); t = setTimeout(() => find(f.value.trim()), 250); });
+  app.innerHTML = `${top('基準')}<div class="wrap">
+    <section><h2>地図</h2><div class="map">${map}</div></section>
+    <section><h2>監査の流れの場面</h2><div class="phases">${scenes}</div></section></div>`;
   ON.sel = async (el) => {
     const id = el.dataset.id;
     if (SEL === id) { location.hash = `#/s/${id}`; return; }
@@ -192,7 +299,6 @@ async function home() {
     const set = await D.sceneStds(id);
     document.querySelectorAll('.cell').forEach((c) => c.classList.toggle('sel', set.has(c.dataset.std)));
   };
-  ON.take = async (el) => { await D.takeRevision(el.dataset.id); await loadHome(); home(); };
   if (SEL) { const set = await D.sceneStds(SEL); document.querySelectorAll('.cell').forEach((c) => c.classList.toggle('sel', set.has(c.dataset.std))); }
 }
 const qRow = (x) => `<a class="qrow${x.manual ? ' man' : ''}" href="#/q/${x.id}"><span>${esc(x.body)}</span><span class="cnt">×${x.count || 1}</span>${x.last_at ? `<small>${md(x.last_at)}</small>` : ''}</a>`;
@@ -202,9 +308,11 @@ async function find(t) {
   if (!t) { res.hidden = true; body.hidden = false; return; }
   const r = await D.search(t);
   if ($('#find')?.value.trim() !== t) return;
+  const tl = t.toLowerCase(), wi = WK ? WK.items.filter((x) => (x.name + x.what).toLowerCase().includes(tl)) : [];
   const snip = (s) => { const s0 = String(s || '').replace(/\s+/g, ' '); const i = s0.toLowerCase().indexOf(t.toLowerCase()); return esc(s0.slice(Math.max(0, i - 24), i)) + `<mark>${esc(s0.substr(i, t.length))}</mark>` + esc(s0.slice(i + t.length, i + t.length + 40)); };
   const pRow = (sid, pid, label, text, cls) => { const s = HOME.std.get(sid); return s ? `<a class="hit ${cls}" href="#/m/${sid}/${pid}">${dot(s.rulebook)}<b>${esc(stdName(s))} ${esc(lab(label, s.rulebook))}</b><span>${text}</span></a>` : ''; };
   const parts = [
+    wi.length && `<h3>作業</h3>${wi.map((x) => itemRow(x, nm(WK.stages, x.stage) + '・' + nm(WK.accts, x.acct))).join('')}`,
     r.qs.length && `<h3>疑問</h3>${r.qs.map(qRow).join('')}`,
     r.sc.length && `<h3>場面</h3>${r.sc.map((s) => `<a class="hit" href="#/s/${s.id}"><b>${esc(s.name)}</b></a>`).join('')}`,
     r.st.length && `<h3>基準</h3>${r.st.map((s) => `<a class="hit" href="#/m/${s.id}">${dot(s.rulebook)}<b>${esc(stdName(s))}</b><span>${esc(s.name)}</span></a>`).join('')}`,
@@ -217,7 +325,7 @@ async function find(t) {
 
 // ---------- 項の行（場面・マスで共通） ----------
 const rowHtml = (r, rb = 'kanki') => `<div class="row st-${st(r)}" data-pid="${r.pid}" data-rb="${rb}" style="--c:${col(rb)}">
-  <div class="rh" data-a="open"><b>${esc(lab(r.label, rb))}</b><span class="sm">${r.sum ? esc(r.sum.body) : rb === 'kaiji' && r.heading ? esc(r.heading.split(' › ').pop()) : '<i>要約はまだ</i>'}</span>${r.sum && r.sum.state !== 'draft' ? `<small class="tag">${STATE[r.sum.state]}</small>` : ''}</div>
+  <div class="rh" data-a="open"><b>${esc(lab(r.label, rb))}</b><span class="sm">${r.sum?.body ? esc(r.sum.body) : rb === 'kaiji' && r.heading ? esc(r.heading.split(' › ').pop()) : '<i>要約はまだ</i>'}</span>${r.sum && r.sum.state !== 'draft' ? `<small class="tag">${STATE[r.sum.state]}</small>` : ''}</div>
   <div class="ex" hidden></div></div>`;
 
 function rowActions(rows, after) {
@@ -294,7 +402,7 @@ async function scene(id) {
 
 // ---------- ほかの棚（日記・英語・読書）：前のユリと同じデータ ----------
 let SH = null;
-const shelfApi = async () => SH || (SH = await import('./shelf.js?v=21').then((m) => m.shelf(demo)));
+const shelfApi = async () => SH || (SH = await import('./shelf.js?v=22').then((m) => m.shelf(demo)));
 const NUM = /^\s*([①-⑳]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）])\s*(.*)$/, BUL = /^\s*(?:[・•●]|[-－*]\s)\s*(.*)$/;
 function prose(body) {   // 改行・「・」・「①」・「■」をそのまま見やすく
   const out = []; let list = null;
@@ -331,7 +439,7 @@ const autoGrow = () => document.querySelectorAll('textarea.grow').forEach((ta) =
 
 // 日記：上で書いて、下に月ごとに並ぶ
 async function diaryPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=21');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=22');
   const list = await S.diary();
   const months = [...new Set(list.map((c) => localDay(c.created_at).slice(0, 7)))];
   app.innerHTML = `${top('日記')}<div class="wrap narrow shelfp" style="--c:255,79,168">
@@ -369,7 +477,7 @@ const bookForm = (b = {}, today = '') => `<form class="ed bookf"><input name="ti
   <div class="edf">${b.id ? '<button type="button" class="lnk bare warnc" data-a="bdel">この本を消す</button>' : ''}<span class="grow1"></span>${b.id ? '<button type="button" class="b" data-a="bcancel">やめる</button>' : ''}<button class="b y">${b.id ? '直す' : '足す'}</button></div></form>`;
 const bookMeta = (f) => ({ author: String(f.get('author') || '').trim(), start: f.get('start') || '', end: f.get('end') || '' });
 async function booksPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=21');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=22');
   const list = await S.books();
   const years = [...new Set(list.map((b) => (b.start || '').slice(0, 4) || '日付なし'))];
   app.innerHTML = `${top('研修・読書')}<div class="wrap narrow shelfp" style="--c:255,122,89">
@@ -438,7 +546,7 @@ async function englishPage() {
   });
 }
 let SHH = (k) => ({ from: '', subject: '', rest: k.body });
-import('./shelf.js?v=21').then((m) => { SHH = m.head; }).catch(() => {});
+import('./shelf.js?v=22').then((m) => { SHH = m.head; }).catch(() => {});
 async function letterPage(id) {
   const S = await shelfApi();
   const [L, { box, list }] = await Promise.all([S.letter(id), S.words()]);
@@ -468,7 +576,7 @@ async function wordPop(word, sent, from, add) {   // 辞書（EJDict・CC0）を
   pop.innerHTML = `<div class="popin"><div class="wt"><b>${esc(word)}</b><span class="grow1"></span><button class="b" data-x>×</button></div><p class="mute">辞書を引いています…</p></div>`;
   document.body.append(pop);
   pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('[data-x]')) pop.remove(); });
-  const r = await import('./dict.js?v=21').then((m) => m.lookup(word)).catch(() => null);
+  const r = await import('./dict.js?v=22').then((m) => m.lookup(word)).catch(() => null);
   const base = r ? r.word : word.toLowerCase(), has = KNOWN.has(base);
   pop.querySelector('.popin').innerHTML = `<div class="wt"><b>${esc(base)}</b>${base !== word.toLowerCase() ? `<small class="mute">（${esc(word)}）</small>` : ''}<span class="grow1"></span><button class="b" data-x>×</button></div>
     ${r ? `<ol class="senses">${r.senses.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="mute">この辞書には載っていませんでした</p>'}
