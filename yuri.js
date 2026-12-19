@@ -1,7 +1,7 @@
 // 유리：監査の基準を「場面・疑問・地図」から引く。わかったところが灯る
 // 起動を軽くするため、このファイルと api.js / data.js だけで動く（大きなライブラリは読まない）
-import { auth } from './api.js?v=32';
-import { live, demoStore } from './data.js?v=32';
+import { auth } from './api.js?v=33';
+import { live, demoStore } from './data.js?v=33';
 
 const demo = new URLSearchParams(location.search).has('demo');
 let D = live;
@@ -247,8 +247,8 @@ const itemRow = (it, sub) => {
   const w = wl(it.id);
   return `<a class="wi${w.ok ? ' ok' : ''}" href="#/i/${it.id}" style="--c:${LC[it.lens]}"><span class="wln">${nm(WK.lens, it.lens)}</span><span class="wn">${esc(it.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${lmFor(it).some((c) => c.labels.includes('warn')) ? '<span class="wwarn">⚠</span>' : ''}${nCount(it.id) ? `<span class="nc">✎${nCount(it.id)}</span>` : ''}${vw(w.n)}<span class="ck">${w.ok ? '✓' : '○'}</span></a>`;
 };
-const refName = (r) => (r.rb === 'kanki' ? `監基報${r.code}` : r.rb === 'jsox' ? `J-SOX ${r.code}` : r.rb === 'gakko' ? (r.code === '会計基準' ? '学校法人会計基準' : r.code === '助成法' ? '私立学校振興助成法' : r.code) : r.rb === 'hosho' && /^\d/.test(r.code) ? `保証業務実務指針${r.code}` : r.code);
-const refLab = (r) => `${refName(r)} ${r.rb === 'kaiji' || r.rb === 'gakko' ? art(r.l) : r.rb === 'kanki' || r.rb === 'hosho' ? lab(r.l) : r.l}`;
+const refName = (r) => (r.rb === 'kanki' ? `監基報${r.code}` : r.rb === 'jsox' ? `J-SOX ${r.code}` : r.rb === 'gakko' ? (r.code === '会計基準' ? '学校法人会計基準' : r.code === '助成法' ? '私立学校振興助成法' : /^(実務指針|研究報告|委員会報告|問答集|実務問答集)/.test(r.code) ? `JICPA ${r.code.replace('(非営利)', '（非営利法人委員会）')}` : r.code) : r.rb === 'hosho' && /^\d/.test(r.code) ? `保証業務実務指針${r.code}` : r.code);
+const refLab = (r) => `${refName(r)} ${r.rb === 'kaiji' || (r.rb === 'gakko' && /^\d/.test(r.l)) ? art(r.l) : r.rb === 'kanki' || r.rb === 'hosho' ? lab(r.l) : r.l}`;
 const sidOf = (r) => HOME.standards.find((x) => x.rulebook === r.rb && x.code === r.code)?.id;
 
 // Claude に相談：中身をまとめてコピー → Claude で貼る（アプリからは AI を呼ばない）
@@ -270,7 +270,7 @@ async function home() {
   const rev = d.revs.map((r) => `<div class="notice" data-id="${r.id}">
       <b>${esc(RB[r.rulebook]?.name || '')}${esc(r.code)}の改正が出ました</b>
       <span>${r.published_on ? ymd(r.published_on) + '公表' : ''}${r.effective_note ? '・' + esc(r.effective_note) : ''}</span>
-      ${r.state === 'new' ? `<span class="q">入れていい？</span><button class="b y" data-a="take" data-id="${r.id}">入れる</button>${r.compare_url ? `<a class="lnk" href="${esc(r.compare_url)}" target="_blank" rel="noopener">新旧対照表 ↗</a>` : ''}`
+      ${r.state === 'new' ? `<span class="q">入れていい？</span><button class="b y" data-a="take" data-id="${r.id}">入れる</button>${r.compare_url ? `<a class="lnk" href="${esc(r.compare_url)}" target="_blank" rel="noopener">${/e-gov/.test(r.compare_url) ? '条文 ↗' : /publication|mext/.test(r.compare_url) ? '一覧 ↗' : '新旧対照表 ↗'}</a>` : ''}`
         : `<span class="q">Claude Code で「改正を入れて」と頼んでください</span>`}</div>`).join('');
   const last = d.checks[0], lastOk = d.checks.find((c) => c.ok);
   const stale = last && (!lastOk || Date.now() - new Date(lastOk.at) > 10 * 864e5);
@@ -590,7 +590,7 @@ async function scene(id) {
 
 // ---------- ほかの棚（日記・英語・読書）：前のユリと同じデータ ----------
 let SH = null;
-const shelfApi = async () => SH || (SH = await import('./shelf.js?v=32').then((m) => m.shelf(demo)));
+const shelfApi = async () => SH || (SH = await import('./shelf.js?v=33').then((m) => m.shelf(demo)));
 const NUM = /^\s*([①-⑳]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）])\s*(.*)$/, BUL = /^\s*(?:[・•●]|[-－*]\s)\s*(.*)$/;
 function prose(body) {   // 改行・「・」・「①」・「■」をそのまま見やすく
   const out = []; let list = null;
@@ -627,7 +627,7 @@ const autoGrow = () => document.querySelectorAll('textarea.grow').forEach((ta) =
 
 // 日記：上で書いて、下に月ごとに並ぶ
 async function diaryPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=32');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=33');
   const list = await S.diary();
   const months = [...new Set(list.map((c) => localDay(c.created_at).slice(0, 7)))];
   app.innerHTML = `${top('日記')}<div class="wrap narrow shelfp" style="--c:255,79,168">
@@ -666,7 +666,7 @@ const bookForm = (b = {}, today = '') => `<form class="ed bookf"><div class="kd"
   <div class="edf">${b.id ? '<button type="button" class="lnk bare warnc" data-a="bdel">この箱を消す</button>' : ''}<span class="grow1"></span>${b.id ? '<button type="button" class="b" data-a="bcancel">やめる</button>' : ''}<button class="b y">${b.id ? '直す' : '足す'}</button></div></form>`;
 const bookMeta = (f) => ({ author: String(f.get('author') || '').trim(), start: f.get('start') || '', end: f.get('end') || '', kind: f.get('kind') || '' });
 async function learn() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=32');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=33');
   const list = await S.books();
   const years = [...new Set(list.map((b) => (b.start || '').slice(0, 4) || '日付なし'))];
   app.innerHTML = `${top('学び')}<div class="wrap narrow shelfp" style="--c:56,224,195">
@@ -759,7 +759,7 @@ async function collectWords0(S, letters, list, box, say) {
   for (const k of letters) for (const w of toks(k.body)) df.set(w, (df.get(w) || 0) + 1);
   const lim = Math.max(2, Math.ceil(letters.length * 0.12));
   const have = new Set(list.map((w) => w.word.toLowerCase()));
-  const { lookup } = await import('./dict.js?v=32');
+  const { lookup } = await import('./dict.js?v=33');
   const BASIC = new Set((await fetch(BASIC_URL).then((r) => r.text()).catch(() => '')).split(/\s+/).slice(0, 2500));
   const add = [];
   for (const k of todo) {
@@ -838,7 +838,7 @@ async function wordBook(filter) {
   });
 }
 let SHH = (k) => ({ from: '', subject: '', rest: k.body });
-import('./shelf.js?v=32').then((m) => { SHH = m.head; }).catch(() => {});
+import('./shelf.js?v=33').then((m) => { SHH = m.head; }).catch(() => {});
 async function letterPage(id) {
   const S = await shelfApi();
   const [L, { box, list }] = await Promise.all([S.letter(id), S.words()]);
@@ -868,7 +868,7 @@ async function wordPop(word, sent, from, add) {   // 辞書（EJDict・CC0）を
   pop.innerHTML = `<div class="popin"><div class="wt"><b>${esc(word)}</b><span class="grow1"></span><button class="b" data-x>×</button></div><p class="mute">辞書を引いています…</p></div>`;
   document.body.append(pop);
   pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('[data-x]')) pop.remove(); });
-  const r = await import('./dict.js?v=32').then((m) => m.lookup(word)).catch(() => null);
+  const r = await import('./dict.js?v=33').then((m) => m.lookup(word)).catch(() => null);
   const base = r ? r.word : word.toLowerCase(), has = KNOWN.has(base);
   pop.querySelector('.popin').innerHTML = `<div class="wt"><b>${esc(base)}</b>${base !== word.toLowerCase() ? `<small class="mute">（${esc(word)}）</small>` : ''}<span class="grow1"></span><button class="b" data-x>×</button></div>
     ${r ? `<ol class="senses">${r.senses.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="mute">この辞書には載っていませんでした</p>'}
