@@ -118,7 +118,8 @@ function api(db, demoT) {
 }
 
 // 英字のメルマガかどうか：かなと漢字より英字がずっと多い
-export const isEnglish = (t) => { const s = String(t); const en = (s.match(/[A-Za-z]/g) || []).length, ja = (s.match(/[぀-ヿ一-鿿]/g) || []).length; return en > 40 && en > ja * 4; };
+// 英字新聞のような日英対訳は見出しが日本語なので、題名に「英字・英語・English」があれば英語として扱う
+export const isEnglish = (t) => { const s = String(t); if (/^【[^】]*(英字|英語|English)/i.test(s)) return true; const en = (s.match(/[A-Za-z]/g) || []).length, ja = (s.match(/[぀-ヿ一-鿿]/g) || []).length; return en > 40 && en > ja * 4; };
 export const head = (k) => {
   const m = String(k.body).match(/^【([^】]*)】([^\n]*)\n*([\s\S]*)$/);
   return m ? { from: m[1], subject: m[2].trim() || '（件名なし）', rest: m[3] } : { from: k.source === 'filed' ? '' : k.source || '', subject: String(k.body).split('\n')[0].slice(0, 60), rest: k.body };
