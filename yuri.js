@@ -1,7 +1,7 @@
 // 유리：監査の基準を「場面・疑問・地図」から引く。わかったところが灯る
 // 起動を軽くするため、このファイルと api.js / data.js だけで動く（大きなライブラリは読まない）
-import { auth } from './api.js?v=42';
-import { live, demoStore } from './data.js?v=42';
+import { auth } from './api.js?v=44';
+import { live, demoStore } from './data.js?v=44';
 
 const demo = new URLSearchParams(location.search).has('demo');
 let D = live;
@@ -64,12 +64,98 @@ const UP = { t: ['#/w', '仕事'], a: ['#/w', '仕事'], i: ['#/w', '仕事'], p
 const top = (title = '') => { const u = UP[(location.hash.split('/')[1] || '')]; return `<header class="bar"><a href="#/" class="logo" lang="ko">유리</a><span class="ttl">${u ? `<a class="up" href="${u[0]}">${u[1]}</a> › ` : ''}${title}</span><a href="#/set" class="ic" title="設定">⋯</a></header>`; };
 const dot = (rb, manual) => `<i class="sq${manual ? ' dash' : ''}" style="--c:${manual ? '138,138,163' : col(rb)}"></i>`;
 
+// ---------- 勉強したくなる仕組み：今日の1問・時期の予告・学びの地図・積み上げカレンダー ----------
+// 記録は kv 'quiz'（1問ごとの次に出す日）、'days'（日ごとにやったこと）、'season'（決算月）
+const today = () => localDay(new Date().toISOString());
+const addDays = (d, n) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return localDay(x.toISOString()); };
+let QZ = null, DAYS = null, SEASON = null;
+const loadGrow = async () => {
+  const S = await shelfApi();
+  if (!QZ) [QZ, DAYS, SEASON] = await Promise.all(['quiz', 'days', 'season'].map((k) => S.kvGet(k).catch(() => null)));
+  QZ ||= {}; DAYS ||= {}; SEASON ||= { m: [3] };
+};
+const mark = async (k) => { await loadGrow(); const d = today(); (DAYS[d] ||= {})[k] = (DAYS[d][k] || 0) + 1; (await shelfApi()).kvSet('days', DAYS).catch(() => {}); };
+const STEP = [3, 7, 21, 60, 180];   // わかった → 次に出すまでの日数（だんだん空く）
+// 問題：トピックのQ&A＋作業（何をする？）
+const quizPool = async () => {
+  await tpLoad();
+  const ps = TP.pages.flatMap((p) => (p.qa || []).map((x, j) => ({ k: `p:${p.key}:${j}`, q: x.q, a: x.a, refs: x.refs || [], go: `#/p/${p.key}`, from: p.name, c: p.c })));
+  const ws = WK.items.filter((i) => i.what).map((i) => ({ k: 'w:' + i.id, q: `「${i.name}」では何をする？`, a: i.what, refs: (i.refs || []).slice(0, 3), go: '#/i/' + i.id, from: nm(WK.stages, i.stage), c: LC[i.lens], it: i }));
+  return [...ps, ...ws];
+};
+// 今日出す1問：期限が来たもの → 時期に合う新しいもの → ほかの新しいもの（日付で決めるので1日同じ問題）
+const pickQ = (pool, skip = []) => {
+  const t = today(), seed = [...t].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
+  const due = pool.filter((x) => QZ[x.k]?.due && QZ[x.k].due <= t && !skip.includes(x.k)).sort((a, b) => QZ[a.k].due.localeCompare(QZ[b.k].due));
+  if (due.length) return due[0];
+  const fresh = pool.filter((x) => !QZ[x.k] && !skip.includes(x.k));
+  const ph = phases()[0], inPh = ph ? fresh.filter((x) => x.it && ph.pick(x.it)) : [];
+  const xs = inPh.length ? inPh : fresh;
+  return xs.length ? xs[seed % xs.length] : null;
+};
+const qState = (k) => { const s = QZ[k]; return !s ? '' : s.s >= 2 ? '覚えてきた' : s.s === 1 ? 'あと少し' : 'あやしい'; };
+async function quizCard(box, skip = []) {
+  await loadGrow(); const pool = await quizPool();
+  const x = pickQ(pool, skip), t = today();
+  const dueN = pool.filter((p) => QZ[p.k]?.due && QZ[p.k].due <= t).length, doneT = DAYS[t]?.q || 0;
+  if (!x) { box.innerHTML = `<div class="qz"><div class="qzh"><span>今日の1問</span></div><p class="mute">今日の分はおしまい。また明日。</p></div>`; return; }
+  box.innerHTML = `<div class="qz" style="--c:${x.c || '58,184,255'}"><div class="qzh"><span>今日の1問</span><small>${esc(x.from || '')}${qState(x.k) ? '・' + qState(x.k) : QZ[x.k] ? '' : '・はじめて'}</small><span class="grow1"></span><small>${doneT ? `今日 ${doneT}問` : ''}${dueN > 1 ? `${doneT ? '・' : ''}復習 あと${dueN}` : ''}</small></div>
+    <p class="qzq">${esc(x.q)}</p>
+    <div class="qza" hidden><p>${esc(x.a)}</p>${x.refs.length ? refChips(x.refs) : ''}<a class="lnk" href="${x.go}">${x.it ? '作業を開く' : 'トピックを開く'} ›</a>
+      <div class="qzb"><button class="b ghost" data-a="qzng">あやしい</button><button class="b y" data-a="qzok">わかった</button></div></div>
+    <button class="b qzshow" data-a="qzshow">答えを見る</button></div>`;
+  ON.qzshow = () => { box.querySelector('.qza').hidden = false; box.querySelector('.qzshow').remove(); };
+  const ans = async (ok) => {
+    const s = QZ[x.k] || { s: 0, n: 0 }, step = ok ? Math.min((QZ[x.k] ? s.s + 1 : 1), STEP.length) : 0;
+    QZ[x.k] = { s: step, n: s.n + 1, due: addDays(t, ok ? STEP[step - 1] : 1), last: t };
+    (await shelfApi()).kvSet('quiz', QZ).catch(() => {}); await mark('q');
+    box.querySelector('.qzb').outerHTML = `<div class="qzb"><small class="mute">${ok ? `${STEP[step - 1]}日後にもう一度出します` : '明日もう一度出します'}</small><span class="grow1"></span><button class="b ghost" data-a="qznext">もう1問</button></div>`;
+    calDraw();
+  };
+  ON.qzok = () => ans(true); ON.qzng = () => ans(false);
+  ON.qznext = () => quizCard(box, [...skip, x.k]);
+  if (!ON.tref) trefOn();
+}
+// 時期の予告：決算月から今がどの時期かを出し、その時期に見ておくと楽な作業を3つ
+const PHASE = [
+  [[6, 7, 8], '計画・リスク評価のころ', (i) => i.stage === 'plan' || i.stage === 'risk'],
+  [[9, 10], '期中（内部統制・期中の手続）のころ', (i) => i.lens === 'i' || i.stage === 'resp'],
+  [[11, 0], '期末の直前', (i) => i.stage === 'fin'],
+  [[1, 2], '期末監査・報告のころ', (i) => i.stage === 'close' || i.stage === 'fin' || i.lens === 'd'],
+  [[3, 4, 5], '一息つくころ（去年の⚠を見直す）', (i) => lmFor(i).some((c) => c.labels.includes('warn'))],
+];
+const phases = () => { const now = new Date().getMonth() + 1; return (SEASON?.m || [3]).map((m) => { const d = (now - m + 12) % 12, p = PHASE.find((x) => x[0].includes(d)); return { m, name: p[1], pick: p[2] }; }); };
+const seasonHtml = () => phases().map((ph) => {
+  const chg = (WK.changes || []).filter((c) => (!c.until || today() <= c.until));
+  const score = (i) => (chg.some((c) => c.items?.includes(i.id)) ? 4 : 0) + (lmFor(i).some((c) => c.labels.includes('warn')) ? 3 : 0) + (i.checks?.length ? 1 : 0) - (wl(i.id).ok ? 5 : 0);
+  const xs = WK.items.filter(ph.pick).sort((a, b) => score(b) - score(a)).slice(0, 3);
+  if (!xs.length) return '';
+  return `<div class="ssn"><div class="qzh"><span>この時期に見とくと楽</span><span class="grow1"></span><a class="lnk nw" href="#/set">決算月を変える</a></div><p class="ssp">${ph.m}月決算 → いまは${esc(ph.name)}</p>
+    ${xs.map((i) => `<a class="ssi" href="#/i/${i.id}" style="--c:${LC[i.lens]}"><i class="sq" style="--c:${LC[i.lens]}"></i><b>${esc(i.name)}</b>${chg.some((c) => c.items?.includes(i.id)) ? '<em class="sst">今期の変更</em>' : ''}${lmFor(i).some((c) => c.labels.includes('warn')) ? '<em class="sst w">⚠</em>' : ''}<span>›</span></a>`).join('')}</div>`;
+}).join('');
+// 積み上げカレンダー：1問・英字新聞・単語・付箋・チェックをした日に色（連続日数は数えない）
+let CALBOX = null, CALX = {};
+const calHtml = () => {
+  const W = 15, t = new Date(today() + 'T00:00:00'), end = new Date(t); end.setDate(t.getDate() + (6 - t.getDay()));
+  const cnt = (d) => { const x = DAYS[d] || {}; return Object.values(x).reduce((a, b) => a + b, 0) + (CALX[d] || 0); };
+  const cols = [];
+  for (let w = W - 1; w >= 0; w--) { const c = []; for (let k = 6; k >= 0; k--) { const x = new Date(end); x.setDate(end.getDate() - w * 7 - k); const d = localDay(x.toISOString()), n = x > t ? -1 : cnt(d); c.push(`<i class="cd l${n < 0 ? 'x' : n === 0 ? 0 : n < 3 ? 1 : n < 6 ? 2 : 3}" title="${md(d)} ${n > 0 ? n : ''}"></i>`); } cols.push(`<span>${c.join('')}</span>`); }
+  const days = Object.keys({ ...DAYS, ...CALX }).filter((d) => cnt(d) > 0 && d.slice(0, 7) === today().slice(0, 7)).length;
+  return `<div class="cal"><div class="qzh"><span>積み上げ</span><small>今月 ${days}日</small><span class="grow1"></span><small class="calk">少<i class="cd l1"></i><i class="cd l2"></i><i class="cd l3"></i>多</small></div><div class="calg">${cols.join('')}</div></div>`;
+};
+const calDraw = () => { if (CALBOX?.isConnected) CALBOX.innerHTML = calHtml(); };
+// 単語を覚えた日・付箋を書いた日も数える（記録は増やさない）
+const calExtra = (words) => { CALX = {}; for (const w of words || []) if (w.ok_at) { const d = localDay(w.ok_at); CALX[d] = (CALX[d] || 0) + 1; } for (const c of LM || []) { const d = localDay(c.created_at); CALX[d] = (CALX[d] || 0) + 1; } };
+// 学びの地図：作業1つ＝1マス。見た → 付箋か1問 → 覚えてきた・確認 の順に濃くなる
+const mapLv = (i) => (wl(i.id).ok || QZ?.['w:' + i.id]?.s >= 2 ? 3 : lmFor(i).length || QZ?.['w:' + i.id] ? 2 : wl(i.id).n ? 1 : 0);
+const mapHtml = () => `<div class="lmap"><div class="qzh"><span>学びの地図</span><small>濃いほど身についている</small><span class="grow1"></span><small class="calk">見た<i class="cd m1"></i><i class="cd m2"></i><i class="cd m3"></i>確認</small></div>
+  ${WK.stages.map(([k, n]) => { const xs = WK.items.filter((i) => i.stage === k), lv = xs.map(mapLv); return `<div class="lmr"><a href="#/t/${k}"><b>${esc(n)}</b><small>${lv.filter((v) => v).length}/${xs.length}</small></a><div class="lmc">${xs.map((i, j) => `<a class="cd m${lv[j]}" href="#/i/${i.id}" title="${esc(i.name)}"></a>`).join('')}</div></div>`; }).join('')}</div>`;
 // ---------- 入口：仕事・日記・学び＆雑メモ・英語 ----------
 // ユリは「頭に入れるもの」だけ。日記・レシピ・Todo など暮らしのものは HOME（Artifacts）へ
 async function hub() {
   const S = await shelfApi();
-  const [wkr, wlr, wr, br] = await Promise.allSettled([fetch('data/work.json').then((r) => r.json()), D.workLog(), S.words(), S.books()]);
-  const wk = wkr.value, wlg = wlr.value || {}, words = wr.value?.list || [], books = br.value || [];
+  const [, wr, br] = await Promise.allSettled([work(), S.words(), S.books(), loadGrow()]);
+  const wk = WK, wlg = WL || {}, words = wr.value?.list || [], books = br.value || [];
   const ok = wk ? wk.items.filter((i) => wlg[i.id]?.ok).length : 0, tot = wk?.items.length || 0;
   const yet = words.filter((w) => !w.ok_at).length;
   const lastId = Object.entries(wlg).filter(([, v]) => v.last).sort((a, b) => b[1].last.localeCompare(a[1].last))[0]?.[0];
@@ -96,8 +182,13 @@ async function hub() {
       ${tile('#/e', '200,139,255', IC.e, '英語', `<small>${sq(Math.min(yet, 99), 6)}</small>`)}
     </div>
     <a class="hcont htake" href="#/b/take" style="--c:56,224,195"><span>＋</span><b>研修から持ち帰る（一言だけ）</b><em>›</em></a>
+    <div id="qz"></div>
+    ${seasonHtml()}
+    <div id="cal"></div>
     <p class="old"><a class="lnk" href="old.html">しまったもの（前のユリ）</a></p>
   </div>`;
+  calExtra(words); CALBOX = $('#cal'); calDraw();
+  await quizCard($('#qz'));
 }
 // ---------- 仕事 ----------
 
@@ -245,7 +336,7 @@ const chgHtml = (c) => `<div class="chg"><b class="wtag">今期の変更点</b><
 const FY = () => { const d = new Date(); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; };
 const CK = JSON.parse(localStorage.getItem('yuri-chk') || '{}');
 const ckHtml = (it) => it.checks?.length ? `<h2>調書を作るときのチェック <span class="mute">${FY()}年度</span></h2><div class="cks">${it.checks.map((x, j) => { const k = `${FY()}:${it.id}:${j}`; return `<button class="ck${CK[k] ? ' on' : ''}" data-a="ck" data-k="${k}"><i>${CK[k] ? '✓' : ''}</i><span>${esc(x)}</span></button>`; }).join('')}</div>` : '';
-const ckOn = () => { ON.ck = (el) => { const k = el.dataset.k; CK[k] = !CK[k]; if (!CK[k]) delete CK[k]; localStorage.setItem('yuri-chk', JSON.stringify(CK)); el.classList.toggle('on'); el.querySelector('i').textContent = CK[k] ? '✓' : ''; }; };
+const ckOn = () => { ON.ck = (el) => { const k = el.dataset.k; CK[k] = !CK[k]; if (!CK[k]) delete CK[k]; localStorage.setItem('yuri-chk', JSON.stringify(CK)); if (CK[k]) mark('c'); el.classList.toggle('on'); el.querySelector('i').textContent = CK[k] ? '✓' : ''; }; };
 // 付箋の文から、つなぐ作業の候補を探す（作業名・説明・変更点のことば）
 const suggestItems = (text) => {
   const t = text.replace(/\s/g, ''); if (t.length < 2) return [];
@@ -294,7 +385,7 @@ function copyOr(t, ok) {   // コピーできない端末では、全選択さ�
 }
 function copyAsk(t) { copyOr(t, (c) => { $('#askmsg').textContent = c ? 'コピーしました。Claude に貼ってください' : ''; $('#openc').hidden = false; }); }
 async function home() {
-  await loadHome(); await work();
+  await loadHome(); await work(); await loadGrow();
   const d = HOME;
   const rev = d.revs.map((r) => `<div class="notice" data-id="${r.id}">
       <b>${esc(RB[r.rulebook]?.name || '')}${esc(r.code)}の改正が出ました</b>
@@ -316,6 +407,7 @@ async function home() {
     <div id="res" hidden></div>
     <div id="body">
       <div class="stat"><div><small>確認</small>${bar(ok, items.length)}</div><div><small>見た</small>${bar(seen, items.length)}</div></div>
+      ${mapHtml()}
       <div class="wdoors">${doors.map(([h, n, sub, c]) => `<a class="wdoor" href="${h}" style="--c:${c}"><b>${n}</b><span>${sub}</span><em>›</em></a>`).join('')}</div>
       ${lastIt ? `<h2>つづき</h2>${itemRow(lastIt, nm(WK.stages, lastIt.stage) + '・' + nm(WK.accts, lastIt.acct))}` : ''}
     </div></div>`;
@@ -622,7 +714,7 @@ async function scene(id) {
 
 // ---------- ほかの棚（日記・英語・読書）：前のユリと同じデータ ----------
 let SH = null;
-const shelfApi = async () => SH || (SH = await import('./shelf.js?v=42').then((m) => m.shelf(demo)));
+const shelfApi = async () => SH || (SH = await import('./shelf.js?v=44').then((m) => m.shelf(demo)));
 const NUM = /^\s*([①-⑳]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）])\s*(.*)$/, BUL = /^\s*(?:[・•●]|[-－*]\s)\s*(.*)$/;
 function prose(body) {   // 改行・「・」・「①」・「■」をそのまま見やすく
   const out = []; let list = null;
@@ -659,7 +751,7 @@ const autoGrow = () => document.querySelectorAll('textarea.grow').forEach((ta) =
 
 // 日記：上で書いて、下に月ごとに並ぶ
 async function diaryPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=42');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=44');
   const list = await S.diary();
   const months = [...new Set(list.map((c) => localDay(c.created_at).slice(0, 7)))];
   app.innerHTML = `${top('日記')}<div class="wrap narrow shelfp" style="--c:255,79,168">
@@ -698,7 +790,7 @@ const bookForm = (b = {}, today = '') => `<form class="ed bookf"><div class="kd"
   <div class="edf">${b.id ? '<button type="button" class="lnk bare warnc" data-a="bdel">この箱を消す</button>' : ''}<span class="grow1"></span>${b.id ? '<button type="button" class="b" data-a="bcancel">やめる</button>' : ''}<button class="b y">${b.id ? '直す' : '足す'}</button></div></form>`;
 const bookMeta = (f) => ({ author: String(f.get('author') || '').trim(), start: f.get('start') || '', end: f.get('end') || '', kind: f.get('kind') || '' });
 async function learn() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=42');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=44');
   const list = await S.books();
   const years = [...new Set(list.map((b) => (b.start || '').slice(0, 4) || '日付なし'))];
   app.innerHTML = `${top('学び')}<div class="wrap narrow shelfp" style="--c:56,224,195">
@@ -800,7 +892,7 @@ async function bookPage(id) {
 
 // 研修から持ち帰る：一言だけ。研修名はなくてよい（なければ「◯年◯月の研修」の箱へ。同じ日は前の名前を覚えておく）
 async function takePage(done) {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=42');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=44');
   await work();
   const td = today(), last = JSON.parse(localStorage.getItem('yuri-take') || '{}'), nm0 = last.d === td ? last.n || '' : '';
   const list = await S.books(), recent = list.filter((b) => b.kind !== 'book' && !/年\d+月の研修$/.test(b.title)).slice(0, 5);
@@ -877,7 +969,7 @@ async function collectWords0(S, letters, list, box, say) {
   for (const k of letters) for (const w of toks(k.body)) df.set(w, (df.get(w) || 0) + 1);
   const lim = Math.max(2, Math.ceil(letters.length * 0.12));
   const have = new Set(list.map((w) => w.word.toLowerCase()));
-  const { lookup } = await import('./dict.js?v=42');
+  const { lookup } = await import('./dict.js?v=44');
   const BASIC = new Set((await fetch(BASIC_URL).then((r) => r.text()).catch(() => '')).split(/\s+/).slice(0, 2500));
   const add = [];
   for (const k of todo) {
@@ -963,7 +1055,7 @@ async function wordBook(filter) {
   });
 }
 let SHH = (k) => ({ from: '', subject: '', rest: k.body });
-import('./shelf.js?v=42').then((m) => { SHH = m.head; }).catch(() => {});
+import('./shelf.js?v=44').then((m) => { SHH = m.head; }).catch(() => {});
 async function letterPage(id) {
   const S = await shelfApi();
   const [L, { box, list }] = await Promise.all([S.letter(id), S.words()]);
@@ -977,7 +1069,7 @@ async function letterPage(id) {
     <article class="article">${L.parts.map((p) => `<p>${tap(p)}</p>`).join('')}</article>
     <div class="rdbar"><button class="b${RD ? '' : ' y'}" data-a="rd">${RD ? '✓ 読んだ（取り消す）' : '読んだ ✓'}</button></div>
     <p><a class="lnk" href="#/e">‹ 英語へ</a></p></div>`;
-  ON.rd = async () => { const r = new Set((await S.kvGet('eigo_read')) || []); if (r.has(id)) r.delete(id); else r.add(id); await S.kvSet('eigo_read', [...r]); if (r.has(id)) location.hash = '#/e'; else letterPage(id); };
+  ON.rd = async () => { const r = new Set((await S.kvGet('eigo_read')) || []); if (r.has(id)) r.delete(id); else r.add(id); await S.kvSet('eigo_read', [...r]); if (r.has(id)) mark('r'); if (r.has(id)) location.hash = '#/e'; else letterPage(id); };
   $('.article').addEventListener('click', (e) => {
     const w = e.target.closest('.w'); if (!w) return;
     wordPop(w.textContent, sentenceOf(w), L.subject, async (x) => { await S.addWord(box, x); KNOWN.add(x.word.toLowerCase()); document.querySelectorAll('.article .w').forEach((s) => s.classList.toggle('saved', knownForm(s.textContent))); });
@@ -996,7 +1088,7 @@ async function wordPop(word, sent, from, add) {   // 辞書（EJDict・CC0）を
   pop.innerHTML = `<div class="popin"><div class="wt"><b>${esc(word)}</b><span class="grow1"></span><button class="b" data-x>×</button></div><p class="mute">辞書を引いています…</p></div>`;
   document.body.append(pop);
   pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('[data-x]')) pop.remove(); });
-  const r = await import('./dict.js?v=42').then((m) => m.lookup(word)).catch(() => null);
+  const r = await import('./dict.js?v=44').then((m) => m.lookup(word)).catch(() => null);
   const base = r ? r.word : word.toLowerCase(), has = KNOWN.has(base);
   pop.querySelector('.popin').innerHTML = `<div class="wt"><b>${esc(base)}</b>${base !== word.toLowerCase() ? `<small class="mute">（${esc(word)}）</small>` : ''}<span class="grow1"></span><button class="b" data-x>×</button></div>
     ${r ? `<ol class="senses">${r.senses.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="mute">この辞書には載っていませんでした</p>'}
@@ -1122,17 +1214,19 @@ const PJ = `あなたは日本の公認会計士（監査）の勉強相手で�
 【Q&A】Q. 〜 / A. 〜
 ・会社名や数字など機密は扱わない。`;
 async function settings() {
-  await loadHome();
+  await loadHome(); await loadGrow();
   app.innerHTML = `${top('設定')}<div class="wrap narrow">
     <h4 class="sub">ルールブックの色</h4>${HOME.rulebooks.map((r) => `<label class="crow"><input type="color" value="${esc(r.color)}" data-k="${r.key}">${esc(r.name)}</label>`).join('')}
     <h4 class="sub">Claude のプロジェクト「ユリ」に入れる指示</h4><p class="mute">claude.ai でプロジェクトを作り、指示（カスタム指示）に貼ると、相談の答えがいつも同じ形で返ってきます。</p>
     <button class="b" data-a="pjcopy">指示をコピー</button> <a class="lnk" href="https://claude.ai/projects" target="_blank" rel="noopener">プロジェクトを開く ↗</a>
+    <h4 class="sub">決算月（「この時期に見とくと楽」に使う・いくつでも）</h4><div class="sms">${Array.from({ length: 12 }, (_, i) => i + 1).map((m) => `<button class="chip${SEASON.m.includes(m) ? ' on' : ''}" style="--c:58,184,255" data-a="smon" data-m="${m}">${m}月</button>`).join('')}</div>
     <h4 class="sub">ほか</h4><a class="lnk" href="old.html">しまったもの（前のユリ）</a>
     ${demo ? '' : `<h4 class="sub">パスワードを変える</h4><p class="mute">自分で決めたパスワードにします。スマホなど、ほかの端末で入るときに使います。</p>
     <form id="pwf" class="ed"><input type="password" name="a" placeholder="新しいパスワード（8文字以上）" autocomplete="new-password" minlength="8" required><input type="password" name="b" placeholder="もう一度" autocomplete="new-password" required><div class="edf"><span class="mute" id="pwmsg"></span><span class="grow1"></span><button class="b y">変える</button></div></form>
     <p><button class="b ghost" data-a="out">ログアウト</button></p>`}</div>`;
   document.querySelectorAll('input[type=color]').forEach((i) => i.addEventListener('change', async () => { await D.setColor(i.dataset.k, i.value); HOME = null; }));
   ON.out = () => { auth.signOut(); gate(); };
+  ON.smon = async (el) => { const m = +el.dataset.m, xs = new Set(SEASON.m); if (xs.has(m)) { if (xs.size > 1) xs.delete(m); } else xs.add(m); SEASON = { m: [...xs].sort((a, b) => a - b) }; await (await shelfApi()).kvSet('season', SEASON); settings(); };
   ON.pjcopy = (el) => copyOr(PJ, (c) => { if (c) el.textContent = 'コピーしました'; });
   $('#pwf')?.addEventListener('submit', async (e) => {
     e.preventDefault(); const f = new FormData(e.target), a = String(f.get('a')), b = String(f.get('b'));
