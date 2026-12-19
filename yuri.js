@@ -1,7 +1,7 @@
 // 유리：監査の基準を「場面・疑問・地図」から引く。わかったところが灯る
 // 起動を軽くするため、このファイルと api.js / data.js だけで動く（大きなライブラリは読まない）
-import { auth } from './api.js?v=22';
-import { live, demoStore } from './data.js?v=22';
+import { auth } from './api.js?v=23';
+import { live, demoStore } from './data.js?v=23';
 
 const demo = new URLSearchParams(location.search).has('demo');
 let D = live;
@@ -91,6 +91,7 @@ let KJ = null;
 const PROF0 = { listed: true, consol: true, kaikan: true, kokai: true };
 async function kaiji() {
   KJ ||= await fetch('data/kaiji.json').then((r) => r.json());
+  await loadNotes();
   await ensureHome();
   const P = Object.assign({}, PROF0, JSON.parse(localStorage.getItem('yuri-kaiji') || '{}'));
   const sid = (code) => HOME.standards.find((x) => x.rulebook === 'kaiji' && x.code === code)?.id;
@@ -116,6 +117,7 @@ async function kaiji() {
         return `<div class="krow"><div class="kh"><b>${esc(t.name)}</b><span>${esc(t.what)}</span></div>
           <div class="krefs">${mine.map(refHtml).join('')}</div>${notes.length ? `<ul class="komit">${[...new Set(notes)].map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
           <details class="kmore"><summary>ほかの法令・会計基準</summary><div class="krefs">${others.map(refHtml).join('')}</div>${t.std ? `<p class="kstd">${esc(t.std)}</p>` : ''}</details>
+          <button class="kmemo" data-a="kmemo" data-key="k:${t.key}">✎ メモ${nCount('k:' + t.key) ? ' ' + nCount('k:' + t.key) : ''}</button><div class="notes" data-key="k:${t.key}" hidden></div>
           <div class="korig" hidden></div></div>`;
       }).join('')}`;
     }).join('');
@@ -127,6 +129,8 @@ async function kaiji() {
     <div class="ktabs">${docs.map((d, i) => `<button class="ktab${i ? '' : ' on'}" data-a="ktab" data-i="${i}">${esc(d.name)}<small>${count(d)}</small></button>`).join('')}</div>
     ${docs.map((d, i) => `<section class="kdoc" data-i="${i}"${i ? ' hidden' : ''}>${d.note ? `<p class="knote">${esc(d.note)}</p>` : ''}${rowsOf(d)}</section>`).join('')}
   </div>`;
+  noteActions((box) => { const b = box.previousElementSibling, n = nCount(box.dataset.key); if (b?.classList.contains('kmemo')) b.textContent = '✎ メモ' + (n ? ' ' + n : ''); });
+  ON.kmemo = (el) => { const box = el.nextElementSibling; box.hidden = !box.hidden; if (!box.hidden) drawNotes(box, nCount(el.dataset.key) ? undefined : 'new'); };
   ON.prof = (el) => { P[el.dataset.k] = !P[el.dataset.k]; localStorage.setItem('yuri-kaiji', JSON.stringify(P)); kaiji(); };
   ON.ktab = (el) => { document.querySelectorAll('.ktab').forEach((b) => b.classList.toggle('on', b === el)); document.querySelectorAll('.kdoc').forEach((x) => (x.hidden = x.dataset.i !== el.dataset.i)); };
   ON.korig = async (el) => {
@@ -137,6 +141,57 @@ async function kaiji() {
     box.innerHTML = full ? `<div class="kot"><b>${esc(el.dataset.law)} ${esc(art(el.dataset.l))}</b><a class="lnk" href="#/m/${s0}/${p.id}">この法令で見る ›</a></div><div class="orig">${esc(full.body)}</div>` : '<p class="mute">原文がまだ入っていません</p>';
   };
 }
+
+// ---------- 自分のメモ（要約・気づき・Q&A）：作業（id）や注記の論点（k:キー）ごと ----------
+let NT = null;
+const NKIND = [['s', '要約', '56,224,195'], ['n', '気づき', '255,181,71'], ['q', 'Q&A', '238,241,255']];
+async function loadNotes() { NT ||= (await D.notes()) || {}; }
+const saveNotes = () => D.saveNotes(NT);
+const nCount = (key) => (NT?.[key] || []).length;
+const noteForm = (n = { k: 's' }) => `<form class="nform"><div class="nk">${NKIND.map(([k, l, c]) => `<button type="button" class="nkb${n.k === k ? ' on' : ''}" data-a="nkind" data-k="${k}" style="--c:${c}">${l}</button>`).join('')}</div>
+  <textarea name="q" class="grow" rows="1" placeholder="質問（例：表示方法の変更注記に当たるのはどんなとき？）"${n.k === 'q' ? '' : ' hidden'}>${esc(n.q || '')}</textarea>
+  <textarea name="b" class="grow" rows="3" placeholder="${n.k === 'q' ? '答え' : '書く（・や①で箇条書き）'}">${esc(n.b || '')}</textarea>
+  <div class="btns"><button class="b y" data-a="nsave">保存</button><button type="button" class="b ghost" data-a="ncancel">やめる</button>${n.id ? '<button type="button" class="b ghost" data-a="ndel">消す</button>' : ''}</div></form>`;
+function drawNotes(box, edit) {
+  const xs = NT[box.dataset.key] || [];
+  box.innerHTML = xs.map((n) => {
+    if (n.id === edit) return `<div class="nwrap" data-id="${n.id}">${noteForm(n)}</div>`;
+    const [, l, c] = NKIND.find((k) => k[0] === n.k) || NKIND[1];
+    return `<div class="note nwrap" data-id="${n.id}" style="--c:${c}"><div class="nh"><span class="nkl">${l}</span><small>${md(localDay(n.at))}</small><button class="lnk bare" data-a="nedit">直す</button></div>${n.k === 'q' ? `<p class="nq">Q. ${esc(n.q)}</p>` : ''}${prose(n.b)}</div>`;
+  }).join('') + (edit === 'new' ? `<div class="nwrap" data-id="">${noteForm()}</div>` : `<button class="b ghost nadd" data-a="nnew">＋ 書く</button>`);
+  box.querySelectorAll('textarea').forEach((ta) => { grow(ta); ta.addEventListener('input', () => grow(ta)); });
+  if (edit) box.querySelector('textarea:not([hidden])')?.focus();
+}
+function noteActions(after) {
+  const boxOf = (el) => el.closest('.notes');
+  ON.nnew = (el) => drawNotes(boxOf(el), 'new');
+  ON.nedit = (el) => drawNotes(boxOf(el), el.closest('.nwrap').dataset.id);
+  ON.ncancel = (el) => drawNotes(boxOf(el));
+  ON.nkind = (el) => {
+    const f = el.closest('form');
+    f.querySelectorAll('.nkb').forEach((b) => b.classList.toggle('on', b === el));
+    f.q.hidden = el.dataset.k !== 'q'; f.b.placeholder = el.dataset.k === 'q' ? '答え' : '書く（・や①で箇条書き）';
+  };
+  ON.nsave = async (el) => {
+    const box = boxOf(el), f = el.closest('form'), id = el.closest('.nwrap').dataset.id;
+    const k = f.querySelector('.nkb.on').dataset.k, b = f.b.value.trim(), qq = f.q.value.trim();
+    if (!b && !(k === 'q' && qq)) { f.b.focus(); return; }
+    el.disabled = true;
+    const list = (NT[box.dataset.key] ||= []);
+    const n = list.find((x) => x.id === id);
+    if (n) Object.assign(n, { k, b, q: k === 'q' ? qq : '', up: new Date().toISOString() });
+    else list.push({ id: crypto.randomUUID(), k, b, q: k === 'q' ? qq : '', at: new Date().toISOString() });
+    try { await saveNotes(); } catch (e) { el.disabled = false; alert('保存できませんでした：' + e.message); return; }
+    drawNotes(box); after?.(box);
+  };
+  ON.ndel = async (el) => {
+    if (!confirm('このメモを消しますか？')) return;
+    const box = boxOf(el), id = el.closest('.nwrap').dataset.id;
+    NT[box.dataset.key] = (NT[box.dataset.key] || []).filter((x) => x.id !== id);
+    await saveNotes(); drawNotes(box); after?.(box);
+  };
+}
+
 // ---------- 仕事：時期 × 科目。作業ごとに根拠（監基報など）。見た回数と確認を記録 ----------
 let WK = null, WL = null;
 const LC = { a: '58,184,255', i: '200,139,255', d: '255,79,163' };
@@ -144,6 +199,7 @@ const OKC = '56,224,195';
 async function work() {
   WK ||= await fetch('data/work.json').then((r) => r.json());
   WL ||= (await D.workLog()) || {};
+  await loadNotes();
 }
 const nm = (arr, k) => (arr.find((x) => x[0] === k) || [])[1] || '';
 const wl = (id) => WL[id] || {};
@@ -152,7 +208,7 @@ const vw = (n = 0) => `<span class="vw" title="見た回数">${[0, 1, 2, 3, 4].m
 const bar = (a, b) => `<span class="lb"><i style="width:${b ? Math.round((a / b) * 100) : 0}%"></i></span><span class="u">${a}/${b}</span>`;
 const itemRow = (it, sub) => {
   const w = wl(it.id);
-  return `<a class="wi${w.ok ? ' ok' : ''}" href="#/i/${it.id}" style="--c:${LC[it.lens]}"><span class="wln">${nm(WK.lens, it.lens)}</span><span class="wn">${esc(it.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${vw(w.n)}<span class="ck">${w.ok ? '✓' : '○'}</span></a>`;
+  return `<a class="wi${w.ok ? ' ok' : ''}" href="#/i/${it.id}" style="--c:${LC[it.lens]}"><span class="wln">${nm(WK.lens, it.lens)}</span><span class="wn">${esc(it.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${nCount(it.id) ? `<span class="nc">✎${nCount(it.id)}</span>` : ''}${vw(w.n)}<span class="ck">${w.ok ? '✓' : '○'}</span></a>`;
 };
 const refName = (r) => (r.rb === 'kanki' ? `監基報${r.code}` : r.rb === 'jsox' ? `J-SOX ${r.code}` : r.code);
 const refLab = (r) => `${refName(r)} ${r.rb === 'kaiji' ? art(r.l) : r.rb === 'kanki' ? lab(r.l) : r.l}`;
@@ -229,9 +285,11 @@ async function itemPage(id, again) {
     <div class="ist"><button class="okb${w.ok ? ' on' : ''}" data-a="wok">${w.ok ? '✓ 確認した' : '○ 確認する'}</button><span>${vw(w.n)}<small>${w.n || 0}回目</small></span>${w.ok ? `<small class="mute">${md(w.ok)} 確認</small>` : ''}</div>
     ${it.go ? `<a class="wi" href="${it.go}" style="--c:${LC.d}"><span class="wn">会社の形を選んで、要る注記を全部見る</span><em>›</em></a>` : ''}
     ${it.refs.length ? `<h2>根拠</h2><div class="refs">${it.refs.map((r, j) => `<div class="ref" data-j="${j}" style="--c:${col(r.rb)}"><button class="rfh" data-a="ropen" data-j="${j}"><span class="st"></span><b>${esc(refLab(r))}</b><em>▸</em></button><div class="rfb" hidden></div></div>`).join('')}</div><p class="mute">確認すると、根拠の項にも色がつきます（基準のページで見えます）</p>` : ''}
+    <h2>自分のメモ <span class="mute">要約・現場の気づき・Q&A</span></h2><div class="notes" data-key="${id}"></div>
     <div class="pn">${prev ? `<a href="#/i/${prev.id}">‹ ${esc(prev.name)}</a>` : '<span></span>'}${next ? `<a href="#/i/${next.id}">${esc(next.name)} ›</a>` : ''}</div>
     ${flow.length ? `<h2>${esc(nm(WK.accts, it.acct))}の流れ</h2>${flow.map((x) => itemRow(x, nm(WK.stages, x.stage))).join('')}` : ''}
   </div>`;
+  drawNotes($('.notes')); noteActions();
   // 根拠の項を探して、確定済みなら印
   const ps = await Promise.all(it.refs.map(async (r) => { const sid = sidOf(r); return sid ? D.findPara(sid, r.l).then((p) => p && { ...p, sid }) : null; }));
   const states = new Map((await D.paraState(ps.filter(Boolean).map((p) => p.id))).map((x) => [x.paragraph_id, x.state]));
@@ -308,10 +366,14 @@ async function find(t) {
   if (!t) { res.hidden = true; body.hidden = false; return; }
   const r = await D.search(t);
   if ($('#find')?.value.trim() !== t) return;
-  const tl = t.toLowerCase(), wi = WK ? WK.items.filter((x) => (x.name + x.what).toLowerCase().includes(tl)) : [];
+  const tl = t.toLowerCase();
+  const ns = Object.entries(NT || {}).flatMap(([key, xs]) => xs.filter((n) => (n.q + ' ' + n.b).toLowerCase().includes(tl)).map((n) => ({ key, n })));
+  const nTitle = (key) => (key.startsWith('k:') ? '開示の注記 ' + (KJ?.topics.find((x) => 'k:' + x.key === key)?.name || '') : WK?.items.find((x) => x.id === key)?.name || '');
+  const wi = WK ? WK.items.filter((x) => (x.name + x.what).toLowerCase().includes(tl)) : [];
   const snip = (s) => { const s0 = String(s || '').replace(/\s+/g, ' '); const i = s0.toLowerCase().indexOf(t.toLowerCase()); return esc(s0.slice(Math.max(0, i - 24), i)) + `<mark>${esc(s0.substr(i, t.length))}</mark>` + esc(s0.slice(i + t.length, i + t.length + 40)); };
   const pRow = (sid, pid, label, text, cls) => { const s = HOME.std.get(sid); return s ? `<a class="hit ${cls}" href="#/m/${sid}/${pid}">${dot(s.rulebook)}<b>${esc(stdName(s))} ${esc(lab(label, s.rulebook))}</b><span>${text}</span></a>` : ''; };
   const parts = [
+    ns.length && `<h3>自分のメモ</h3>${ns.map(({ key, n }) => `<a class="hit" href="${key.startsWith('k:') ? '#/k' : '#/i/' + key}"><b>${esc(nTitle(key))}</b><span>${[n.q && 'Q. ' + n.q, n.b].filter(Boolean).map((x) => (x.toLowerCase().includes(tl) ? snip(x) : esc(x.slice(0, 40)))).join(' ')}</span></a>`).join('')}`,
     wi.length && `<h3>作業</h3>${wi.map((x) => itemRow(x, nm(WK.stages, x.stage) + '・' + nm(WK.accts, x.acct))).join('')}`,
     r.qs.length && `<h3>疑問</h3>${r.qs.map(qRow).join('')}`,
     r.sc.length && `<h3>場面</h3>${r.sc.map((s) => `<a class="hit" href="#/s/${s.id}"><b>${esc(s.name)}</b></a>`).join('')}`,
@@ -402,7 +464,7 @@ async function scene(id) {
 
 // ---------- ほかの棚（日記・英語・読書）：前のユリと同じデータ ----------
 let SH = null;
-const shelfApi = async () => SH || (SH = await import('./shelf.js?v=22').then((m) => m.shelf(demo)));
+const shelfApi = async () => SH || (SH = await import('./shelf.js?v=23').then((m) => m.shelf(demo)));
 const NUM = /^\s*([①-⑳]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）])\s*(.*)$/, BUL = /^\s*(?:[・•●]|[-－*]\s)\s*(.*)$/;
 function prose(body) {   // 改行・「・」・「①」・「■」をそのまま見やすく
   const out = []; let list = null;
@@ -439,7 +501,7 @@ const autoGrow = () => document.querySelectorAll('textarea.grow').forEach((ta) =
 
 // 日記：上で書いて、下に月ごとに並ぶ
 async function diaryPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=22');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=23');
   const list = await S.diary();
   const months = [...new Set(list.map((c) => localDay(c.created_at).slice(0, 7)))];
   app.innerHTML = `${top('日記')}<div class="wrap narrow shelfp" style="--c:255,79,168">
@@ -477,7 +539,7 @@ const bookForm = (b = {}, today = '') => `<form class="ed bookf"><input name="ti
   <div class="edf">${b.id ? '<button type="button" class="lnk bare warnc" data-a="bdel">この本を消す</button>' : ''}<span class="grow1"></span>${b.id ? '<button type="button" class="b" data-a="bcancel">やめる</button>' : ''}<button class="b y">${b.id ? '直す' : '足す'}</button></div></form>`;
 const bookMeta = (f) => ({ author: String(f.get('author') || '').trim(), start: f.get('start') || '', end: f.get('end') || '' });
 async function booksPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=22');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=23');
   const list = await S.books();
   const years = [...new Set(list.map((b) => (b.start || '').slice(0, 4) || '日付なし'))];
   app.innerHTML = `${top('研修・読書')}<div class="wrap narrow shelfp" style="--c:255,122,89">
@@ -546,7 +608,7 @@ async function englishPage() {
   });
 }
 let SHH = (k) => ({ from: '', subject: '', rest: k.body });
-import('./shelf.js?v=22').then((m) => { SHH = m.head; }).catch(() => {});
+import('./shelf.js?v=23').then((m) => { SHH = m.head; }).catch(() => {});
 async function letterPage(id) {
   const S = await shelfApi();
   const [L, { box, list }] = await Promise.all([S.letter(id), S.words()]);
@@ -576,7 +638,7 @@ async function wordPop(word, sent, from, add) {   // 辞書（EJDict・CC0）を
   pop.innerHTML = `<div class="popin"><div class="wt"><b>${esc(word)}</b><span class="grow1"></span><button class="b" data-x>×</button></div><p class="mute">辞書を引いています…</p></div>`;
   document.body.append(pop);
   pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('[data-x]')) pop.remove(); });
-  const r = await import('./dict.js?v=22').then((m) => m.lookup(word)).catch(() => null);
+  const r = await import('./dict.js?v=23').then((m) => m.lookup(word)).catch(() => null);
   const base = r ? r.word : word.toLowerCase(), has = KNOWN.has(base);
   pop.querySelector('.popin').innerHTML = `<div class="wt"><b>${esc(base)}</b>${base !== word.toLowerCase() ? `<small class="mute">（${esc(word)}）</small>` : ''}<span class="grow1"></span><button class="b" data-x>×</button></div>
     ${r ? `<ol class="senses">${r.senses.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="mute">この辞書には載っていませんでした</p>'}

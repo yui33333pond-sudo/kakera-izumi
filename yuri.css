@@ -367,3 +367,19 @@ body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height
 .pn { display: flex; justify-content: space-between; gap: 10px; margin: 18px 0 4px; font-size: 11.5px; }
 .pn a { color: #9fdcff; max-width: 48%; }
 .pn a:last-child { text-align: right; }
+/* 自分のメモ */
+.notes { display: grid; gap: 6px; margin: 4px 0 8px; }
+.note { padding: 10px 12px; border: 1px solid rgba(var(--c), .5); border-left: 3px solid rgba(var(--c), 1); border-radius: 3px; background: rgba(var(--c), .05); }
+.nh { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.nh small { flex: 1; font-size: 10.5px; color: var(--mu); }
+.nkl { font-size: 10px; padding: 0 5px; border: 1px solid rgba(var(--c), .9); color: rgba(var(--c), 1); border-radius: 3px; }
+.nq { margin: 0 0 4px; font-weight: 700; font-size: 12.5px; }
+.note .prose { font-size: 12.5px; }
+.nform { display: grid; gap: 6px; padding: 10px; border: 1px solid rgba(238,241,255,.3); border-radius: 3px; background: rgba(255,255,255,.03); }
+.nform textarea { width: 100%; background: rgba(5,6,12,.7); border: 1px solid var(--ln2); border-radius: 3px; padding: 8px 10px; font: inherit; font-size: 14px; line-height: 1.7; resize: none; color: inherit; }
+.nk { display: flex; gap: 4px; }
+.nkb { flex: 1; padding: 6px 0; border: 1px solid rgba(238,241,255,.2); border-radius: 3px; background: none; color: var(--mu); cursor: pointer; font-size: 11.5px; }
+.nkb.on { border-color: rgba(var(--c), 1); color: #fff; background: rgba(var(--c), .1); box-shadow: 0 0 10px -5px rgba(var(--c), 1); }
+.nadd { justify-self: start; }
+.nc { flex: none; font-size: 10.5px; color: #c8fff2; }
+.kmemo { margin-top: 6px; border: 1px solid rgba(255,181,71,.6); background: rgba(255,181,71,.06); color: #ffd08a; border-radius: 3px; padding: 3px 9px; font-size: 11.5px; cursor: pointer; }

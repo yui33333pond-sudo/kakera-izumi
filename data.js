@@ -1,5 +1,5 @@
 // 画面が使う読み書き。本物（Supabase）とお試し（?demo：content/demo.json をメモリで）の2つ
-import { q, enc } from './api.js?v=22';
+import { q, enc } from './api.js?v=23';
 
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const one = (x) => (Array.isArray(x) ? x[0] || null : x || null);
@@ -57,6 +57,9 @@ export const live = {
     const add = pids.filter((p) => !have.has(p)).map((p) => ({ paragraph_id: p, body: '', state: 'done', confirmed_at: now }));
     if (add.length) await q('summaries', '', { method: 'POST', body: add });
   },
+  // 自分のメモ（要約・気づき・Q&A）。作業や注記の論点ごとに kv 'notes' に
+  async notes() { return ((await q('kv', 'select=value&key=eq.notes'))[0] || {}).value || {}; },
+  async saveNotes(v) { await q('kv', 'on_conflict=user_id,key', { method: 'POST', body: { key: 'notes', value: v, updated_at: new Date().toISOString() }, prefer: 'resolution=merge-duplicates,return=minimal' }); },
   async paraState(pids) { return pids.length ? q('summaries', `select=paragraph_id,state&paragraph_id=in.(${pids.join(',')})`) : []; },
   async standard(id) {
     const [s, rows, sp, ql1, ql2] = await Promise.all([
@@ -120,7 +123,7 @@ export async function demoStore() {
   const D = await fetch('demo-yuri.json').then((r) => (r.ok ? r.json() : null)).catch(() => null) || {};
   const T = Object.assign({ rulebooks: [], standards: [], paragraphs: [], summaries: [], scenes: [], scene_paragraphs: [], scene_standards: [], questions: [], question_links: [], encounters: [], revisions: [], checks: [] }, D);
   const id = () => crypto.randomUUID();
-  let WL = {};
+  let WL = {}, NTd = { 'k:chg_pres': [{ id: 'n1', k: 'q', q: '表示方法の変更注記に当たるのはどんなとき？', b: '・表示区分を変えたとき（例：営業外費用→販売費及び一般管理費）\n・独立掲記していた科目をまとめた／分けたとき\n会計方針の変更（認識・測定の変更）とは別', at: '2026-12-19T00:00:00Z' }] };
   const P = new Map(T.paragraphs.map((p) => [p.id, p]));
   const S = () => new Map(T.summaries.map((s) => [s.paragraph_id, s]));
   const std = (x) => T.standards.find((s) => s.id === x);
@@ -146,6 +149,8 @@ export async function demoStore() {
     async confirm(pid, body, edited) { const s = S().get(pid); const f = { body, state: 'done', confirmed_at: new Date().toISOString(), edited }; s ? Object.assign(s, f) : T.summaries.push({ paragraph_id: pid, ...f }); },
     async unconfirm(pid) { Object.assign(S().get(pid) || {}, { state: 'draft', confirmed_at: null }); },
     async workLog() { return WL; },
+    async notes() { return NTd; },
+    async saveNotes(v) { NTd = v; },
     async saveWorkLog(v) { WL = v; },
     async markDone(pids) { const sm = S(); for (const p of pids) { const x = sm.get(p); if (x) Object.assign(x, { state: 'done' }); else T.summaries.push({ paragraph_id: p, body: '', state: 'done' }); } },
     async paraState(pids) { const sm = S(); return pids.map((p) => sm.get(p) && { paragraph_id: p, state: sm.get(p).state }).filter(Boolean); },
