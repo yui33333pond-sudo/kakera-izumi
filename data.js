@@ -1,5 +1,5 @@
 // 画面が使う読み書き。本物（Supabase）とお試し（?demo：content/demo.json をメモリで）の2つ
-import { q, enc } from './api.js?v=38';
+import { q, enc } from './api.js?v=40';
 
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const one = (x) => (Array.isArray(x) ? x[0] || null : x || null);
