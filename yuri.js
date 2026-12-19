@@ -1,7 +1,7 @@
 // 유리：監査の基準を「場面・疑問・地図」から引く。わかったところが灯る
 // 起動を軽くするため、このファイルと api.js / data.js だけで動く（大きなライブラリは読まない）
-import { auth } from './api.js?v=40';
-import { live, demoStore } from './data.js?v=40';
+import { auth } from './api.js?v=41';
+import { live, demoStore } from './data.js?v=41';
 
 const demo = new URLSearchParams(location.search).has('demo');
 let D = live;
@@ -622,7 +622,7 @@ async function scene(id) {
 
 // ---------- ほかの棚（日記・英語・読書）：前のユリと同じデータ ----------
 let SH = null;
-const shelfApi = async () => SH || (SH = await import('./shelf.js?v=40').then((m) => m.shelf(demo)));
+const shelfApi = async () => SH || (SH = await import('./shelf.js?v=41').then((m) => m.shelf(demo)));
 const NUM = /^\s*([①-⑳]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）])\s*(.*)$/, BUL = /^\s*(?:[・•●]|[-－*]\s)\s*(.*)$/;
 function prose(body) {   // 改行・「・」・「①」・「■」をそのまま見やすく
   const out = []; let list = null;
@@ -659,7 +659,7 @@ const autoGrow = () => document.querySelectorAll('textarea.grow').forEach((ta) =
 
 // 日記：上で書いて、下に月ごとに並ぶ
 async function diaryPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=40');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=41');
   const list = await S.diary();
   const months = [...new Set(list.map((c) => localDay(c.created_at).slice(0, 7)))];
   app.innerHTML = `${top('日記')}<div class="wrap narrow shelfp" style="--c:255,79,168">
@@ -698,7 +698,7 @@ const bookForm = (b = {}, today = '') => `<form class="ed bookf"><div class="kd"
   <div class="edf">${b.id ? '<button type="button" class="lnk bare warnc" data-a="bdel">この箱を消す</button>' : ''}<span class="grow1"></span>${b.id ? '<button type="button" class="b" data-a="bcancel">やめる</button>' : ''}<button class="b y">${b.id ? '直す' : '足す'}</button></div></form>`;
 const bookMeta = (f) => ({ author: String(f.get('author') || '').trim(), start: f.get('start') || '', end: f.get('end') || '', kind: f.get('kind') || '' });
 async function learn() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=40');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=41');
   const list = await S.books();
   const years = [...new Set(list.map((b) => (b.start || '').slice(0, 4) || '日付なし'))];
   app.innerHTML = `${top('学び')}<div class="wrap narrow shelfp" style="--c:56,224,195">
@@ -800,7 +800,7 @@ async function bookPage(id) {
 
 // 研修から持ち帰る：一言だけ。研修名はなくてよい（なければ「◯年◯月の研修」の箱へ。同じ日は前の名前を覚えておく）
 async function takePage(done) {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=40');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=41');
   await work();
   const td = today(), last = JSON.parse(localStorage.getItem('yuri-take') || '{}'), nm0 = last.d === td ? last.n || '' : '';
   const list = await S.books(), recent = list.filter((b) => b.kind !== 'book' && !/年\d+月の研修$/.test(b.title)).slice(0, 5);
@@ -830,7 +830,37 @@ async function takePage(done) {
 // 英語：今日の英単語、単語帳、英字新聞（記事の単語を押すと意味が出る）
 let KNOWN = new Set();
 const knownForm = (w) => { w = w.toLowerCase(); return KNOWN.has(w) || ['s', 'es', 'd', 'ed', 'ing'].some((e) => w.endsWith(e) && (KNOWN.has(w.slice(0, -e.length)) || KNOWN.has(w.slice(0, -e.length) + 'e'))) || (w.endsWith('ies') && KNOWN.has(w.slice(0, -3) + 'y')); };
-const wordCard = (w) => `<article class="wd${w.ok_at ? ' ok' : ''}" data-id="${w.id}"><div class="wt"><b>${esc(w.word)}</b><span class="grow1"></span><button class="lnk bare" data-a="wedit" data-id="${w.id}">直す</button><button class="chip${w.ok_at ? ' on' : ''}" data-a="wok" data-id="${w.id}">${w.ok_at ? '覚えた' : 'まだ'}</button></div>${w.mean ? `<p class="wm">${esc(w.mean)}</p>` : ''}${w.sent ? `<p class="ex">${esc(w.sent)}</p>` : ''}<small class="mute">${md(localDay(w.created_at))}${w.from ? '・' + esc(w.from) : ''}</small></article>`;
+// 難易度：よく使われる英語1万語（Google の頻度順）の何番目か。1万語に入らない語は「むずかしい」
+let RANK = null;
+const loadRank = async () => {
+  if (RANK) return RANK;
+  let t = localStorage.getItem('yuri-rank');
+  if (!t) { t = await fetch(BASIC_URL).then((r) => r.text()).catch(() => ''); if (t) try { localStorage.setItem('yuri-rank', t); } catch {} }
+  RANK = new Map(t.split(/\s+/).filter(Boolean).map((w, i) => [w, i + 1]));
+  return RANK;
+};
+const LV = [['', '基本'], ['f', 'ふつう'], ['m', 'むずかしめ'], ['h', 'むずかしい']];
+const lvOf = (word) => { if (!RANK || !RANK.size) return null; const r = RANK.get(String(word).toLowerCase()); return !r ? 3 : r <= 2500 ? 0 : r <= 5000 ? 1 : 2; };
+const lvTag = (word) => { const v = lvOf(word); return v == null ? '' : `<span class="lv lv${v}" title="よく使われる語の順位から">${'●'.repeat(v + 1)}${'○'.repeat(3 - v)} ${LV[v][1]}</span>`; };
+const wordCard = (w) => `<article class="wd${w.ok_at ? ' ok' : ''}" data-id="${w.id}"><div class="wt"><b>${esc(w.word)}</b>${lvTag(w.word)}<span class="grow1"></span><button class="lnk bare" data-a="wedit" data-id="${w.id}">直す</button><button class="chip${w.ok_at ? ' on' : ''}" data-a="wok" data-id="${w.id}">${w.ok_at ? '覚えた' : 'まだ'}</button></div>${w.mean ? `<p class="wm">${esc(w.mean)}</p>` : ''}${w.sent ? `<p class="ex">${esc(w.sent)}</p>` : ''}<div class="exm"></div><div class="wf"><small class="mute">${md(localDay(w.created_at))}${w.from ? '・' + esc(w.from) : ''}</small><button class="lnk bare" data-a="wex" data-w="${esc(w.word)}">例文をもっと ›</button></div></article>`;
+// 例文：Tatoeba（無料・日本語訳つき。CC BY 2.0 FR）。押したときだけ取りに行き、この端末に覚えておく
+const exOf = async (word) => {
+  const key = 'yuri-ex:' + word.toLowerCase(), c = localStorage.getItem(key);
+  if (c) return JSON.parse(c);
+  const d = await fetch(`https://api.tatoeba.org/unstable/sentences?lang=eng&q=${encodeURIComponent('=' + word)}&trans:lang=jpn&sort=relevance&limit=5`).then((r) => r.json());
+  const xs = (d.data || []).map((x) => ({ en: x.text, ja: (Array.isArray(x.translations) ? x.translations.flat() : []).find((t) => t && t.lang === 'jpn')?.text || '' })).filter((x) => x.ja).slice(0, 3);
+  try { localStorage.setItem(key, JSON.stringify(xs)); } catch {}
+  return xs;
+};
+const exOn = () => {
+  ON.wex = async (el) => {
+    const box = el.closest('.wd').querySelector('.exm');
+    if (box.innerHTML) { box.innerHTML = ''; return; }
+    box.innerHTML = '<p class="mute">例文をさがしています…</p>';
+    const xs = await exOf(el.dataset.w).catch(() => null);
+    box.innerHTML = !xs ? '<p class="mute">取れませんでした（ネットを確かめてください）</p>' : xs.length ? xs.map((x) => `<p class="ex2">${esc(x.en)}<small>${esc(x.ja)}</small></p>`).join('') + '<small class="src">例文：Tatoeba（CC BY 2.0 FR）</small>' : '<p class="mute">例文が見つかりませんでした</p>';
+  };
+};
 // 英語：メルマガは月ごとの箱（ふだんは閉じたまま）。取り込んだら単語を単語帳へ
 const STOPW = new Set(`about above after again against almost along already also although always among another answer anyone anything around asked because become becomes became before begin being believe below better between beyond billion bring brought build built business called cannot certain change changed changes children china chinese city close come comes coming companies company could country countries course daily days different doing during early either english enough especially every everyone everything example family february first follow following found friday friends from future getting given giving going government great group groups happen happened having health heard help here high himself home house however human hundred important include including information instead international issue issues japan japanese january july june know known large later least leave level life little local long looking made major make makes making many march market maybe means meeting members might million minister money month months monday more most much music national need needs never news next night nothing november number october office often online only open order other others outside over part past people percent perhaps person place plan play point police policy political possible power president prime problem problems program public put question quite rather really reason recent recently report reported research right said same saturday saying says school second see seems seen september service several should show shown since small social some someone something sometimes started state states still story student students study sunday system take taken taking than thank thanks that their them themselves then there these they thing things think third this those though thought thousand three through thursday time times today together told tokyo took toward towards tuesday under united until used using very want wanted wants water week weeks well went were what when where whether which while white whole will with within without women word words work working world would write year years young your yourself them their there these those would could should which where while whose about after other being every never often since still under until upon whats doesn didn isn aren wasn weren haven hasn hadn won wouldn shouldn couldn mustn mightn`.split(/\s+/));
 const toks = (t) => [...new Set((String(t).match(/\b[A-Za-z][a-z]{4,}\b/g) || []).map((w) => w.toLowerCase()))];
@@ -847,7 +877,7 @@ async function collectWords0(S, letters, list, box, say) {
   for (const k of letters) for (const w of toks(k.body)) df.set(w, (df.get(w) || 0) + 1);
   const lim = Math.max(2, Math.ceil(letters.length * 0.12));
   const have = new Set(list.map((w) => w.word.toLowerCase()));
-  const { lookup } = await import('./dict.js?v=40');
+  const { lookup } = await import('./dict.js?v=41');
   const BASIC = new Set((await fetch(BASIC_URL).then((r) => r.text()).catch(() => '')).split(/\s+/).slice(0, 2500));
   const add = [];
   for (const k of todo) {
@@ -879,14 +909,16 @@ async function englishPage() {
   const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
   const tw = yet.length ? yet[day % yet.length] : null;
   const months = [...new Set(letters.map((k) => localDay(k.created_at).slice(0, 7)))];
+  await loadRank();
+  const READ = new Set((await S.kvGet('eigo_read').catch(() => null)) || []);
   app.innerHTML = `${top('英語')}<div class="wrap narrow shelfp" style="--c:200,139,255">
     <a class="wcount" href="#/e/w"><span><b>${list.length}</b><small>全部</small></span><span class="ok"><b>${ok}</b><small>覚えた</small></span><span class="yet"><b>${yet.length}</b><small>まだ</small></span><em>単語帳 A–Z ›</em></a>
     <p class="mute" id="wsay"></p>
-    <section class="today"><h2>今日の英単語</h2>${tw ? `<div class="tw"><b>${esc(tw.word)}</b><details><summary>意味を見る</summary>${tw.mean ? `<p class="wm">${esc(tw.mean)}</p>` : ''}${tw.sent ? `<p class="ex">${esc(tw.sent)}</p>` : ''}<button class="chip" data-a="wok" data-id="${tw.id}">覚えた</button></details></div>` : '<p class="mute">単語がたまると、ここに毎日1語ずつ出ます</p>'}</section>
+    <section class="today"><h2>今日の英単語</h2>${tw ? `<div class="tw"><b>${esc(tw.word)}</b>${lvTag(tw.word)}<details><summary>意味を見る</summary>${tw.mean ? `<p class="wm">${esc(tw.mean)}</p>` : ''}${tw.sent ? `<p class="ex">${esc(tw.sent)}</p>` : ''}<button class="chip" data-a="wok" data-id="${tw.id}">覚えた</button></details></div>` : '<p class="mute">単語がたまると、ここに毎日1語ずつ出ます</p>'}</section>
     <h2>英字新聞 <span class="mute">${letters.length}通</span></h2>
     ${letters.length && Date.now() - new Date(letters[0].created_at) > 3 * 864e5 ? `<div class="warn">${md(localDay(letters[0].created_at))}から届いていません。Gmail の見張り番が止まっているかもしれません（Claude Code に「Gmail を見て」と頼んでください）</div>` : ''}
-    <div class="mboxes">${months.map((m) => { const xs = letters.filter((k) => localDay(k.created_at).startsWith(m)); return `<details class="mbox"><summary><b>${m.slice(0, 4)}年${+m.slice(5)}月</b><span class="sqs">${xs.slice(0, 10).map(() => '<i></i>').join('')}</span><small>${xs.length}通</small></summary>
-      ${xs.map((k) => { const h = SHH(k); return `<a class="lt" href="#/e/l/${k.id}"><small class="mute">${md(localDay(k.created_at))}${h.from ? '・' + esc(h.from) : ''}</small><b>${esc(h.subject)}</b></a>`; }).join('')}</details>`; }).join('') || '<p class="mute">まだ届いていません</p>'}</div>
+    <div class="mboxes">${months.map((m) => { const xs = letters.filter((k) => localDay(k.created_at).startsWith(m)); return `<details class="mbox"><summary><b>${m.slice(0, 4)}年${+m.slice(5)}月</b><span class="sqs rd">${xs.slice(0, 12).map((k) => `<i class="${READ.has(k.id) ? 'on' : ''}"></i>`).join('')}</span><small>読んだ ${xs.filter((k) => READ.has(k.id)).length}/${xs.length}</small></summary>
+      ${xs.map((k) => { const h = SHH(k); return `<a class="lt${READ.has(k.id) ? ' rdone' : ''}" href="#/e/l/${k.id}"><small class="mute">${md(localDay(k.created_at))}${h.from ? '・' + esc(h.from) : ''}${READ.has(k.id) ? ' <em class="rdt">✓ 読んだ</em>' : ''}</small><b>${esc(h.subject)}</b></a>`; }).join('')}</details>`; }).join('') || '<p class="mute">まだ届いていません</p>'}</div>
   </div>`;
   ON.wok = async (el) => { await S.okWord(el.dataset.id, true); englishPage(); };
   const n = await collectWords(S, letters, list, box, (t) => { const e = $('#wsay'); if (e) e.textContent = t; }).catch((e) => { const x = $('#wsay'); if (x) x.textContent = '単語を集められませんでした：' + e.message; return -1; });
@@ -900,16 +932,21 @@ async function wordBook(filter) {
   filter ||= sessionStorage.getItem('yuri-wf') || 'yet';
   sessionStorage.setItem('yuri-wf', filter);
   const ok = list.filter((w) => w.ok_at).length;
-  const shown = list.filter((w) => (filter === 'all' ? true : filter === 'ok' ? w.ok_at : !w.ok_at)).sort((a, b) => a.word.localeCompare(b.word));
+  await loadRank();
+  const lvf = sessionStorage.getItem('yuri-lv') || '';
+  const shown = list.filter((w) => (filter === 'all' ? true : filter === 'ok' ? w.ok_at : !w.ok_at)).filter((w) => lvf === '' || String(lvOf(w.word)) === lvf).sort((a, b) => a.word.localeCompare(b.word));
   const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   const by = (L) => shown.filter((w) => w.word[0]?.toUpperCase() === L);
   app.innerHTML = `${top('<a class="up" href="#/e">英語</a> › 単語帳')}<div class="wrap narrow shelfp" style="--c:200,139,255">
     <div class="wcount"><a data-a="wf" data-f="all" class="${filter === 'all' ? 'on' : ''}"><b>${list.length}</b><small>全部</small></a><a data-a="wf" data-f="ok" class="ok${filter === 'ok' ? ' on' : ''}"><b>${ok}</b><small>覚えた</small></a><a data-a="wf" data-f="yet" class="yet${filter === 'yet' ? ' on' : ''}"><b>${list.length - ok}</b><small>まだ</small></a></div>
     <form class="ed wadd" id="wadd"><input name="word" placeholder="単語を足す（例：accrual）" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="b y">引いて足す</button></form>
+    <div class="lvf">${[['', 'ぜんぶ'], ['1', '●● ふつう'], ['2', '●●● むずかしめ'], ['3', '●●●● むずかしい']].map(([k, n]) => `<button class="chip${lvf === k ? ' on' : ''}" data-a="lvf" data-k="${k}">${n}</button>`).join('')}</div>
     <div class="az">${AZ.map((L) => (by(L).length ? `<a href="#az-${L}" data-a="azj" data-l="${L}">${L}</a>` : `<span>${L}</span>`)).join('')}</div>
     ${AZ.map((L) => { const xs = by(L); return xs.length ? `<h3 class="wg" id="az-${L}"><b>${L}</b> <small>${xs.length}</small></h3><div class="words">${xs.map(wordCard).join('')}</div>` : ''; }).join('') || '<p class="mute">ありません</p>'}
   </div>`;
   ON.wf = (el) => wordBook(el.dataset.f);
+  ON.lvf = (el) => { sessionStorage.setItem('yuri-lv', el.dataset.k); wordBook(filter); };
+  exOn();
   ON.azj = (el) => document.getElementById('az-' + el.dataset.l)?.scrollIntoView({ block: 'start' });
   ON.wok = async (el) => { const w = list.find((x) => x.id === el.dataset.id); await S.okWord(w.id, !w.ok_at); wordBook(filter); };
   ON.wedit = (el) => {
@@ -926,18 +963,21 @@ async function wordBook(filter) {
   });
 }
 let SHH = (k) => ({ from: '', subject: '', rest: k.body });
-import('./shelf.js?v=40').then((m) => { SHH = m.head; }).catch(() => {});
+import('./shelf.js?v=41').then((m) => { SHH = m.head; }).catch(() => {});
 async function letterPage(id) {
   const S = await shelfApi();
   const [L, { box, list }] = await Promise.all([S.letter(id), S.words()]);
   if (!L) { location.hash = '#/e'; return; }
   KNOWN = new Set(list.map((w) => w.word.toLowerCase()));
+  const RD = ((await S.kvGet('eigo_read').catch(() => null)) || []).includes(id);
   const tap = (t) => String(t).split('\n').map((ln) => `<span class="pline">${ln.split(/([A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z])/).map((x, i) => (i % 2 ? `<span class="w${knownForm(x) ? ' saved' : ''}">${esc(x)}</span>` : esc(x))).join('') || '&nbsp;'}</span>`).join('');
   app.innerHTML = `${top('英語 › 英字新聞')}<div class="wrap narrow shelfp" style="--c:41,227,255">
     <p class="mute">${md(localDay(L.at))}${L.from ? '・' + esc(L.from) : ''}</p><h1 class="h1 art">${esc(L.subject)}</h1>
     <p class="mute">わからない単語を押すと意味が出ます。単語帳に足せます</p>
     <article class="article">${L.parts.map((p) => `<p>${tap(p)}</p>`).join('')}</article>
+    <div class="rdbar"><button class="b${RD ? '' : ' y'}" data-a="rd">${RD ? '✓ 読んだ（取り消す）' : '読んだ ✓'}</button></div>
     <p><a class="lnk" href="#/e">‹ 英語へ</a></p></div>`;
+  ON.rd = async () => { const r = new Set((await S.kvGet('eigo_read')) || []); if (r.has(id)) r.delete(id); else r.add(id); await S.kvSet('eigo_read', [...r]); if (r.has(id)) location.hash = '#/e'; else letterPage(id); };
   $('.article').addEventListener('click', (e) => {
     const w = e.target.closest('.w'); if (!w) return;
     wordPop(w.textContent, sentenceOf(w), L.subject, async (x) => { await S.addWord(box, x); KNOWN.add(x.word.toLowerCase()); document.querySelectorAll('.article .w').forEach((s) => s.classList.toggle('saved', knownForm(s.textContent))); });
@@ -956,7 +996,7 @@ async function wordPop(word, sent, from, add) {   // 辞書（EJDict・CC0）を
   pop.innerHTML = `<div class="popin"><div class="wt"><b>${esc(word)}</b><span class="grow1"></span><button class="b" data-x>×</button></div><p class="mute">辞書を引いています…</p></div>`;
   document.body.append(pop);
   pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('[data-x]')) pop.remove(); });
-  const r = await import('./dict.js?v=40').then((m) => m.lookup(word)).catch(() => null);
+  const r = await import('./dict.js?v=41').then((m) => m.lookup(word)).catch(() => null);
   const base = r ? r.word : word.toLowerCase(), has = KNOWN.has(base);
   pop.querySelector('.popin').innerHTML = `<div class="wt"><b>${esc(base)}</b>${base !== word.toLowerCase() ? `<small class="mute">（${esc(word)}）</small>` : ''}<span class="grow1"></span><button class="b" data-x>×</button></div>
     ${r ? `<ol class="senses">${r.senses.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="mute">この辞書には載っていませんでした</p>'}

@@ -518,3 +518,18 @@ div.wcount { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .oldb.on { border-color: rgba(238,241,255,.6); color: #eef1ff; }
 .stk.old { opacity: .45; }
 .lkc.old { border-color: var(--ln3); color: var(--mu); }
+.lv { font-size: 10.5px; color: #c88bff; margin-left: 8px; letter-spacing: .02em; white-space: nowrap; }
+.lv.lv0 { color: var(--mu); }
+.lv.lv3 { color: #ff9fcb; }
+.lvf { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.wd .wf { display: flex; align-items: baseline; gap: 8px; }
+.wd .wf small { flex: 1; }
+.exm .ex2 { margin: 6px 0; font-family: 'Space Grotesk', sans-serif; font-size: 13.5px; line-height: 1.5; }
+.exm .ex2 small { display: block; font-family: inherit; color: var(--mu); font-size: 12px; }
+.exm .src { color: var(--mu); font-size: 10.5px; }
+.sqs.rd i { background: none; border: 1px solid currentColor; box-sizing: border-box; }
+.sqs.rd i.on { background: currentColor; }
+.lt.rdone { opacity: .6; }
+.rdt { font-style: normal; color: #8ff0dc; }
+.rdbar { display: flex; justify-content: center; margin: 22px 0 10px; }
+.rdbar .b { min-width: 60%; padding: 12px; }
