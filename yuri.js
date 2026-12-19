@@ -1,7 +1,7 @@
 // 유리：監査の基準を「場面・疑問・地図」から引く。わかったところが灯る
 // 起動を軽くするため、このファイルと api.js / data.js だけで動く（大きなライブラリは読まない）
-import { auth } from './api.js?v=31';
-import { live, demoStore } from './data.js?v=31';
+import { auth } from './api.js?v=32';
+import { live, demoStore } from './data.js?v=32';
 
 const demo = new URLSearchParams(location.search).has('demo');
 let D = live;
@@ -513,7 +513,7 @@ async function find(t) {
 
 // ---------- 項の行（場面・マスで共通） ----------
 const rowHtml = (r, rb = 'kanki') => `<div class="row st-${st(r)}" data-pid="${r.pid}" data-rb="${rb}" style="--c:${col(rb)}">
-  <div class="rh" data-a="open"><b>${esc(lab(r.label, rb))}</b><span class="sm">${r.sum?.body ? esc(r.sum.body) : rb === 'kaiji' && r.heading ? esc(r.heading.split(' › ').pop()) : '<i>要約はまだ</i>'}</span>${r.sum && r.sum.state !== 'draft' ? `<small class="tag">${STATE[r.sum.state]}</small>` : ''}</div>
+  <div class="rh" data-a="open"><b>${esc(lab(r.label, rb))}</b><span class="sm">${r.sum?.body ? esc(r.sum.body) : r.heading ? `${esc(r.heading.split(' › ').pop())} <i>原文 ›</i>` : '<i>押すと原文</i>'}</span>${r.sum && r.sum.state !== 'draft' ? `<small class="tag">${STATE[r.sum.state]}</small>` : ''}</div>
   <div class="ex" hidden></div></div>`;
 
 function rowActions(rows, after) {
@@ -590,7 +590,7 @@ async function scene(id) {
 
 // ---------- ほかの棚（日記・英語・読書）：前のユリと同じデータ ----------
 let SH = null;
-const shelfApi = async () => SH || (SH = await import('./shelf.js?v=31').then((m) => m.shelf(demo)));
+const shelfApi = async () => SH || (SH = await import('./shelf.js?v=32').then((m) => m.shelf(demo)));
 const NUM = /^\s*([①-⑳]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）])\s*(.*)$/, BUL = /^\s*(?:[・•●]|[-－*]\s)\s*(.*)$/;
 function prose(body) {   // 改行・「・」・「①」・「■」をそのまま見やすく
   const out = []; let list = null;
@@ -627,7 +627,7 @@ const autoGrow = () => document.querySelectorAll('textarea.grow').forEach((ta) =
 
 // 日記：上で書いて、下に月ごとに並ぶ
 async function diaryPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=31');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=32');
   const list = await S.diary();
   const months = [...new Set(list.map((c) => localDay(c.created_at).slice(0, 7)))];
   app.innerHTML = `${top('日記')}<div class="wrap narrow shelfp" style="--c:255,79,168">
@@ -666,7 +666,7 @@ const bookForm = (b = {}, today = '') => `<form class="ed bookf"><div class="kd"
   <div class="edf">${b.id ? '<button type="button" class="lnk bare warnc" data-a="bdel">この箱を消す</button>' : ''}<span class="grow1"></span>${b.id ? '<button type="button" class="b" data-a="bcancel">やめる</button>' : ''}<button class="b y">${b.id ? '直す' : '足す'}</button></div></form>`;
 const bookMeta = (f) => ({ author: String(f.get('author') || '').trim(), start: f.get('start') || '', end: f.get('end') || '', kind: f.get('kind') || '' });
 async function learn() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=31');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=32');
   const list = await S.books();
   const years = [...new Set(list.map((b) => (b.start || '').slice(0, 4) || '日付なし'))];
   app.innerHTML = `${top('学び')}<div class="wrap narrow shelfp" style="--c:56,224,195">
@@ -759,7 +759,7 @@ async function collectWords0(S, letters, list, box, say) {
   for (const k of letters) for (const w of toks(k.body)) df.set(w, (df.get(w) || 0) + 1);
   const lim = Math.max(2, Math.ceil(letters.length * 0.12));
   const have = new Set(list.map((w) => w.word.toLowerCase()));
-  const { lookup } = await import('./dict.js?v=31');
+  const { lookup } = await import('./dict.js?v=32');
   const BASIC = new Set((await fetch(BASIC_URL).then((r) => r.text()).catch(() => '')).split(/\s+/).slice(0, 2500));
   const add = [];
   for (const k of todo) {
@@ -838,7 +838,7 @@ async function wordBook(filter) {
   });
 }
 let SHH = (k) => ({ from: '', subject: '', rest: k.body });
-import('./shelf.js?v=31').then((m) => { SHH = m.head; }).catch(() => {});
+import('./shelf.js?v=32').then((m) => { SHH = m.head; }).catch(() => {});
 async function letterPage(id) {
   const S = await shelfApi();
   const [L, { box, list }] = await Promise.all([S.letter(id), S.words()]);
@@ -868,7 +868,7 @@ async function wordPop(word, sent, from, add) {   // 辞書（EJDict・CC0）を
   pop.innerHTML = `<div class="popin"><div class="wt"><b>${esc(word)}</b><span class="grow1"></span><button class="b" data-x>×</button></div><p class="mute">辞書を引いています…</p></div>`;
   document.body.append(pop);
   pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('[data-x]')) pop.remove(); });
-  const r = await import('./dict.js?v=31').then((m) => m.lookup(word)).catch(() => null);
+  const r = await import('./dict.js?v=32').then((m) => m.lookup(word)).catch(() => null);
   const base = r ? r.word : word.toLowerCase(), has = KNOWN.has(base);
   pop.querySelector('.popin').innerHTML = `<div class="wt"><b>${esc(base)}</b>${base !== word.toLowerCase() ? `<small class="mute">（${esc(word)}）</small>` : ''}<span class="grow1"></span><button class="b" data-x>×</button></div>
     ${r ? `<ol class="senses">${r.senses.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="mute">この辞書には載っていませんでした</p>'}
