@@ -217,3 +217,8 @@ APIは使わない。Claude Code が `content/` に取り込み用のファイ�
 | `supabase/01〜08` | 前の泉の表（そのまま残す） |
 | `photo.js` / `book.js` / `dict.js` | 写真の文字読み取り・本の検索・英和辞書（順番3の棚で使う） |
 | `gas/gmail-watcher.gs` | Gmail の見張り番（順番2で英語の棚へつなぎ直す） |
+
+### 開示（注記）
+- `python3 tools/ingest.py kaiji`：財規・連結財規・会社計算規則を e-Gov 法令API（content/kaiji/*.json）から条ごとに取り込む
+- `python3 tools/kaiji_topics.py`：論点ごとの条の対応と「省略できるとき」の文を data/kaiji.json に書き出す（アプリの「開示（注記）」が読む）
+- 会社の形（上場・連結・会計監査人・公開会社）で、計算規則98条2項と財規127条・各条の省略規定から出し分ける

@@ -14,7 +14,8 @@ let HOME = null, RB = {}, ON = {}, SEL = null;
 
 const rgb = (hex) => { const h = (hex || '#8a8aa3').replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(','); };
 const col = (rb) => rgb(RB[rb]?.color);
-const lab = (l) => (/^\d/.test(l) ? `第${l}項` : /^F?A/.test(l) ? `${l}項` : l);
+const lab = (l, rb) => (rb === 'kaiji' ? art(l) : /^\d/.test(l) ? `第${l}項` : /^F?A/.test(l) ? `${l}項` : l);
+const art = (l) => String(l).replace(/^(\d+)((?:の\d+)*)(-\d+)?$/, '第$1条$2$3');
 const md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '');
 const ymd = (d) => (d ? `${+d.slice(0, 4)}年${+d.slice(5, 7)}月${+d.slice(8, 10)}日` : '');
 const stdName = (s) => (s ? `${RB[s.rulebook]?.name || ''}${s.rulebook === 'kanki' ? s.code : ' ' + s.code}` : '');
@@ -36,6 +37,7 @@ async function route() {
     if (!a) await hub();
     else if (a === 'w') await home();
     else if (a === 'l') await learn();
+    else if (a === 'k') await kaiji();
     else if (a === 's') await scene(b);
     else if (a === 'q') await (b === 'new' ? newQ(c) : card(b));
     else if (a === 'm') await (c === 'cmp' ? compare(b, d) : standard(b, c));
@@ -53,7 +55,7 @@ async function route() {
     app.innerHTML = `<div class="wrap"><p class="err">${esc(e.message)}</p><a class="lnk" href="#/">ホームへ</a></div>`;
   }
 }
-const UP = { s: ['#/w', '仕事'], q: ['#/w', '仕事'], m: ['#/w', '仕事'], b: ['#/l', '学び＆雑メモ'] };
+const UP = { k: ['#/w', '仕事'], s: ['#/w', '仕事'], q: ['#/w', '仕事'], m: ['#/w', '仕事'], b: ['#/l', '学び＆雑メモ'] };
 const top = (title = '') => { const u = UP[(location.hash.split('/')[1] || '')]; return `<header class="bar"><a href="#/" class="logo" lang="ko">유리</a><span class="ttl">${u ? `<a class="up" href="${u[0]}">${u[1]}</a> › ` : ''}${title}</span><a href="#/set" class="ic" title="設定">⋯</a></header>`; };
 const dot = (rb, manual) => `<i class="sq${manual ? ' dash' : ''}" style="--c:${manual ? '138,138,163' : col(rb)}"></i>`;
 
@@ -77,6 +79,59 @@ async function learn() {
 }
 
 // ---------- 仕事 ----------
+const TASKS = [['#/k', '開示（注記）', '会社の形を選ぶと、必要な注記が根拠つきで全部出る'], [null, '売上の詳細テスト'], [null, '会計上の見積り（減損・引当金・税効果）'], [null, '連結']];
+
+// 開示：会社の形を選ぶ → 有報（連結・単体）と会社法（個別・連結注記表）で要る注記が全部出る。条文はその場で開く
+let KJ = null;
+const PROF0 = { listed: true, consol: true, kaikan: true, kokai: true };
+async function kaiji() {
+  KJ ||= await fetch('data/kaiji.json').then((r) => r.json());
+  await ensureHome();
+  const P = Object.assign({}, PROF0, JSON.parse(localStorage.getItem('yuri-kaiji') || '{}'));
+  const sid = (code) => HOME.standards.find((x) => x.rulebook === 'kaiji' && x.code === code)?.id;
+  const chips = [['listed', '上場している（有報を出す）'], ['consol', '子会社がある（連結）'], ['kaikan', '会計監査人がいる'], ['kokai', '公開会社']];
+  // 会社法の注記表で書かなくてよい号（計算規則98条2項）
+  const omit98 = !P.kaikan ? (P.kokai ? KJ.omit98.small_public : KJ.omit98.small_private) : (P.listed ? [] : KJ.omit98.kaikan_not444);
+  const docs = [
+    P.listed && P.consol && { key: 'r', name: '有報・連結財務諸表', law: '連結財規' },
+    P.listed && { key: 'z', name: '有報・財務諸表（単体）', law: '財規', note: P.consol && P.kaikan ? '連結を作っている会計監査人設置会社は「特例財務諸表提出会社」として、一部の注記を会社計算規則の注記で代えられます（財規127条）。連結に同じ内容があれば省略できる注記も多いので、各行の橙色の文を見てください。' : '' },
+    { key: 'k', name: '会社法・個別注記表', law: '計算規則', omit: omit98, note: omit98.length ? `この会社の形では、計算規則98条2項により ${omit98.length} 項目を書かなくてよい（下には出していません）` : '' },
+    P.consol && P.kaikan && { key: 'kr', name: '会社法・連結注記表', law: '計算規則', omit: KJ.omit98.renketsu, note: (P.listed ? '上場（有報提出）の大会社は連結計算書類が必須（会社法444条3項）。' : '会計監査人設置会社は連結計算書類を作ってもよい（任意）。') + '計算規則98条2項4号で、損益・税効果・持分法・関連当事者・連結配当規制は書かなくてよい。' },
+  ].filter(Boolean);
+  const refHtml = (r) => `<span class="kref"><button class="kchip" data-a="korig" data-law="${r.law}" data-l="${r.label}">${esc(r.law)} ${esc(art(r.label))}</button>${r.caption ? `<small>${esc(r.caption)}</small>` : ''}</span>`;
+  const rowsOf = (doc) => {
+    const ts = KJ.topics.filter((t) => (doc.law === '計算規則' ? t.k98 && !(doc.omit || []).includes(t.k98) : t.refs.some((r) => r.law === doc.law)));
+    return KJ.groups.map((g) => {
+      const xs = ts.filter((t) => t.group === g);
+      if (!xs.length) return '';
+      return `<h4 class="kg">${esc(g)}</h4>${xs.map((t) => {
+        const mine = t.refs.filter((r) => r.law === doc.law);
+        const notes = doc.law === '財規' && P.consol ? mine.flatMap((r) => [...(r.toku && P.kaikan ? [`特例：${r.toku}で代えられる（財規127条）`] : []), ...r.omit.filter((o) => /連結/.test(o)).map((o) => '…' + o)]) : [];
+        const others = t.refs.filter((r) => r.law !== doc.law);
+        return `<div class="krow"><div class="kh"><b>${esc(t.name)}</b><span>${esc(t.what)}</span></div>
+          <div class="krefs">${mine.map(refHtml).join('')}</div>${notes.length ? `<ul class="komit">${[...new Set(notes)].map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+          <details class="kmore"><summary>ほかの法令・会計基準</summary><div class="krefs">${others.map(refHtml).join('')}</div>${t.std ? `<p class="kstd">${esc(t.std)}</p>` : ''}</details>
+          <div class="korig" hidden></div></div>`;
+      }).join('')}`;
+    }).join('');
+  };
+  const count = (doc) => (doc.law === '計算規則' ? KJ.topics.filter((t) => t.k98 && !(doc.omit || []).includes(t.k98)).length : KJ.topics.filter((t) => t.refs.some((r) => r.law === doc.law)).length);
+  app.innerHTML = `${top('開示（注記）')}<div class="wrap narrow kaiji">
+    <div class="prof">${chips.map(([k, n]) => `<button class="pchip${P[k] ? ' on' : ''}" data-a="prof" data-k="${k}">${P[k] ? '✓ ' : ''}${n}</button>`).join('')}</div>
+    <p class="mute small">選んだ会社の形で要る注記を、全部出しています。実際に書くのは該当する取引がある場合で、重要性が乏しいものは省略できます。条文は ${esc(KJ.laws['財規'].version)}（財規・連結財規）／${esc(KJ.laws['計算規則'].version)}（計算規則）の版。</p>
+    <div class="ktabs">${docs.map((d, i) => `<button class="ktab${i ? '' : ' on'}" data-a="ktab" data-i="${i}">${esc(d.name)}<small>${count(d)}</small></button>`).join('')}</div>
+    ${docs.map((d, i) => `<section class="kdoc" data-i="${i}"${i ? ' hidden' : ''}>${d.note ? `<p class="knote">${esc(d.note)}</p>` : ''}${rowsOf(d)}</section>`).join('')}
+  </div>`;
+  ON.prof = (el) => { P[el.dataset.k] = !P[el.dataset.k]; localStorage.setItem('yuri-kaiji', JSON.stringify(P)); kaiji(); };
+  ON.ktab = (el) => { document.querySelectorAll('.ktab').forEach((b) => b.classList.toggle('on', b === el)); document.querySelectorAll('.kdoc').forEach((x) => (x.hidden = x.dataset.i !== el.dataset.i)); };
+  ON.korig = async (el) => {
+    const box = el.closest('.krow').querySelector('.korig'), key = el.dataset.law + el.dataset.l;
+    if (!box.hidden && box.dataset.k === key) { box.hidden = true; return; }
+    box.hidden = false; box.dataset.k = key; box.innerHTML = '<p class="mute">読み込んでいます…</p>';
+    const s0 = sid(el.dataset.law), p = s0 && await D.findPara(s0, el.dataset.l), full = p && await D.para(p.id);
+    box.innerHTML = full ? `<div class="kot"><b>${esc(el.dataset.law)} ${esc(art(el.dataset.l))}</b><a class="lnk" href="#/m/${s0}/${p.id}">この法令で見る ›</a></div><div class="orig">${esc(full.body)}</div>` : '<p class="mute">原文がまだ入っていません</p>';
+  };
+}
 async function home() {
   await loadHome();
   const d = HOME;
@@ -114,7 +169,8 @@ async function home() {
     <div class="find"><input id="find" type="search" placeholder="ことば・疑問・場面・基準をさがす" autocomplete="off" enterkeyhint="search"></div>
     <div id="res" hidden></div>
     <div id="body">
-      <section><h2>場面</h2><div class="phases">${scenes}</div></section>
+      <section><h2>今からやること</h2><div class="tasks">${TASKS.map(([h, n, sub]) => h ? `<a class="task" href="${h}"><b>${n}</b><span>${sub}</span></a>` : `<div class="task soon"><b>${n}</b><span>準備中</span></div>`).join('')}</div></section>
+      <section><h2>監査の流れから</h2><div class="phases">${scenes}</div></section>
       <section><h2>地図</h2><div class="map">${map}</div></section>
       <section class="two">
         <div><h2>最近の疑問 <a class="add" href="#/q/new">＋ 書く</a></h2><div class="qs">${qs}</div></div>
@@ -146,7 +202,7 @@ async function find(t) {
   const r = await D.search(t);
   if ($('#find')?.value.trim() !== t) return;
   const snip = (s) => { const s0 = String(s || '').replace(/\s+/g, ' '); const i = s0.toLowerCase().indexOf(t.toLowerCase()); return esc(s0.slice(Math.max(0, i - 24), i)) + `<mark>${esc(s0.substr(i, t.length))}</mark>` + esc(s0.slice(i + t.length, i + t.length + 40)); };
-  const pRow = (sid, pid, label, text, cls) => { const s = HOME.std.get(sid); return s ? `<a class="hit ${cls}" href="#/m/${sid}/${pid}">${dot(s.rulebook)}<b>${esc(stdName(s))} ${esc(lab(label))}</b><span>${text}</span></a>` : ''; };
+  const pRow = (sid, pid, label, text, cls) => { const s = HOME.std.get(sid); return s ? `<a class="hit ${cls}" href="#/m/${sid}/${pid}">${dot(s.rulebook)}<b>${esc(stdName(s))} ${esc(lab(label, s.rulebook))}</b><span>${text}</span></a>` : ''; };
   const parts = [
     r.qs.length && `<h3>疑問</h3>${r.qs.map(qRow).join('')}`,
     r.sc.length && `<h3>場面</h3>${r.sc.map((s) => `<a class="hit" href="#/s/${s.id}"><b>${esc(s.name)}</b></a>`).join('')}`,
@@ -160,7 +216,7 @@ async function find(t) {
 
 // ---------- 項の行（場面・マスで共通） ----------
 const rowHtml = (r, rb = 'kanki') => `<div class="row st-${st(r)}" data-pid="${r.pid}" data-rb="${rb}" style="--c:${col(rb)}">
-  <div class="rh" data-a="open"><b>${esc(lab(r.label))}</b><span class="sm">${r.sum ? esc(r.sum.body) : '<i>要約はまだ</i>'}</span>${r.sum && r.sum.state !== 'draft' ? `<small class="tag">${STATE[r.sum.state]}</small>` : ''}</div>
+  <div class="rh" data-a="open"><b>${esc(lab(r.label, rb))}</b><span class="sm">${r.sum ? esc(r.sum.body) : rb === 'kaiji' && r.heading ? esc(r.heading.split(' › ').pop()) : '<i>要約はまだ</i>'}</span>${r.sum && r.sum.state !== 'draft' ? `<small class="tag">${STATE[r.sum.state]}</small>` : ''}</div>
   <div class="ex" hidden></div></div>`;
 
 function rowActions(rows, after) {
@@ -459,7 +515,7 @@ async function card(id) {
   const d = await D.question(id), qq = d.q;
   const one = (l) => {
     const s = l.std;
-    return `<div class="lk${l.manual ? ' man' : ''}">${dot(s?.rulebook, l.manual)}<div class="lt"><b>${l.manual ? '法人マニュアル' : esc(stdName(s))} ${l.para ? esc(lab(l.para.label)) : ''}</b><span>${esc((l.what || '').replace(/^(財表|J-SOX|一体)：/, ''))}</span>
+    return `<div class="lk${l.manual ? ' man' : ''}">${dot(s?.rulebook, l.manual)}<div class="lt"><b>${l.manual ? '法人マニュアル' : esc(stdName(s))} ${l.para ? esc(lab(l.para.label, s?.rulebook)) : ''}</b><span>${esc((l.what || '').replace(/^(財表|J-SOX|一体)：/, ''))}</span>
       ${l.para ? `<button class="lnk bare" data-a="lorig" data-pid="${l.para.id}">▸ 原文</button><a class="lnk" href="#/m/${l.para.standard_id}/${l.para.id}">マス ›</a>` : s ? `<a class="lnk" href="#/m/${s.id}">マス ›</a>` : ''}
       <div class="orig" hidden></div></div><button class="x" data-a="unlink" data-id="${l.id}" title="外す">×</button></div>`;
   };

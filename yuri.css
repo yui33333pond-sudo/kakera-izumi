@@ -267,3 +267,29 @@ details > summary::-webkit-details-marker { display: none; }
 .old { margin-top: 28px; text-align: center; }
 .bar .up { color: var(--mu); }
 .cmplist.one { grid-template-columns: 1fr; }
+/* 今からやること・開示 */
+.tasks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.task { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid rgba(255,95,168,.5); border-radius: var(--r); background: rgba(255,95,168,.06); }
+.task b { color: #FF8CC0; } .task span { font-size: 12px; color: var(--mu); }
+.task.soon { border-style: dashed; border-color: var(--ln2); background: none; } .task.soon b { color: var(--mu); }
+.kaiji { --c: 255,95,168; }
+.prof { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.pchip { border: 1px solid var(--ln2); background: var(--p1); color: var(--mu); border-radius: 99px; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.pchip.on { border-color: rgba(var(--c), .9); color: rgba(var(--c), 1); background: rgba(var(--c), .1); }
+.small { font-size: 12px; }
+.ktabs { display: flex; gap: 6px; overflow-x: auto; margin: 12px 0 6px; padding-bottom: 4px; }
+.ktab { flex: none; border: 1px solid var(--ln2); background: none; color: var(--mu); border-radius: var(--r); padding: 8px 12px; font: inherit; font-size: 13px; cursor: pointer; display: flex; gap: 6px; align-items: baseline; }
+.ktab small { font-size: 11px; opacity: .8; }
+.ktab.on { border-color: rgba(var(--c), .9); color: rgba(var(--c), 1); background: rgba(var(--c), .08); }
+.knote { font-size: 12.5px; color: #ffb38a; border-left: 2px solid #ff9a6b; padding: 4px 10px; margin: 8px 0; }
+.kg { margin: 18px 0 6px; font-size: 12px; color: rgba(var(--c), 1); }
+.krow { padding: 10px 12px; margin-bottom: 6px; border: 1px solid var(--ln); border-radius: var(--r); background: var(--p1); }
+.kh b { display: block; font-size: 14px; } .kh span { font-size: 12.5px; color: var(--mu); line-height: 1.6; }
+.krefs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.kref { display: inline-flex; align-items: baseline; gap: 4px; } .kref small { font-size: 11px; color: var(--mu); }
+.kchip { border: 1px solid rgba(var(--c), .6); background: rgba(var(--c), .08); color: rgba(var(--c), 1); border-radius: 6px; padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+.komit { margin: 6px 0 0; padding-left: 1.2em; font-size: 12px; color: #ffb38a; }
+.kmore summary { font-size: 12px; color: var(--mu); cursor: pointer; margin-top: 6px; }
+.kstd { font-size: 12px; margin: 6px 0 0; color: var(--tx); }
+.korig { margin-top: 8px; } .kot { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+.korig .orig { white-space: pre-wrap; font-size: 12.5px; line-height: 1.75; max-height: 50vh; overflow: auto; }

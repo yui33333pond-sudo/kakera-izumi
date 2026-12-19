@@ -115,6 +115,17 @@ def jsox(sb):
     r = parse(open(os.path.join(JSOX, 'nkh1.txt'), encoding='utf-8').read(), 'nkh1')
     write(sb, 'jsox', '報告書第1号', r, NKH_URL, '2-24-nkh_1-2-20250214.pdf', os.path.join(JSOX, '報告書第1号.draft.json'), sort='3')
 
+KAIJI = os.path.join(ROOT, 'content', 'kaiji')
+LAWS = [('財規', 'zaiki', '1'), ('連結財規', 'renketsu', '1.5'), ('計算規則', 'keisan', '2')]
+
+def kaiji(sb):
+    """開示：財規・連結財規・会社計算規則（e-Gov 法令API の今の版）を条ごとに"""
+    from law_parse import parse as lparse
+    for code, f, sort in LAWS:
+        r = lparse(os.path.join(KAIJI, f + '.json'))
+        r['effective_note'] = r['version_label']
+        write(sb, 'kaiji', code, r, f"https://laws.e-gov.go.jp/law/{r['law_id']}", f"{r['law_id']}@{r['version_date']}", os.path.join(KAIJI, f + '.draft.json'), sort=sort)
+
 def main(args):
     if args and args[0] == 'status':
         p = progress(); left = [c for c in CONF['order'] if c not in p['done']]
@@ -122,6 +133,7 @@ def main(args):
     sb = SB()
     if args and args[0] == 'setup': setup(sb); return
     if args and args[0] == 'jsox': jsox(sb); return
+    if args and args[0] == 'kaiji': kaiji(sb); return
     cur = json.load(open(os.path.join(KANKI, 'index.json'), encoding='utf-8')) if os.path.exists(os.path.join(KANKI, 'index.json')) else fetch.fetch([])
     p = progress()
     eff = None

@@ -33,6 +33,17 @@ for code in sorted(idx, key=lambda c: c):
 # J-SOX（内基報1号）と比べるカード1枚
 nk = parse(open(os.path.join(ROOT, 'content', 'jsox', 'nkh1.txt'), encoding='utf-8').read(), 'nkh1')
 jid = next(x['id'] for x in T['standards'] if x['rulebook'] == 'jsox' and x['code'] == '報告書第1号')
+# 開示：財規・連結財規・計算規則（論点で使う条だけ）
+from law_parse import parse as lparse
+KD = json.load(open(os.path.join(ROOT, 'data', 'kaiji.json'), encoding='utf-8'))
+for code, f in [('財規', 'zaiki'), ('連結財規', 'renketsu'), ('計算規則', 'keisan')]:
+    lr = lparse(os.path.join(ROOT, 'content', 'kaiji', f + '.json'))
+    st = next((x for x in T['standards'] if x['rulebook'] == 'kaiji' and x['code'] == code), None)
+    if not st: st = {'id': u(), 'rulebook': 'kaiji', 'code': code, 'sort': code, 'is_current': True}; T['standards'].append(st)
+    st.update(name=lr['name'], version_label=lr['version_label'])
+    want = {r['label'] for t in KD['topics'] for r in t['refs'] if r['law'] == code}
+    for p in lr['paras']:
+        if p['label'] in want: T['paragraphs'].append({'id': u(), 'standard_id': st['id'], 'seq': p['seq'], 'kind': 'req', 'label': p['label'], 'heading': p['heading'], 'body': p['body'], 'page': None})
 jdr = json.load(open(os.path.join(ROOT, 'content', 'jsox', '報告書第1号.draft.json'), encoding='utf-8'))
 for p in nk['paras']:
     i = u(); T['paragraphs'].append({'id': i, 'standard_id': jid, 'seq': p['seq'], 'kind': p['kind'], 'label': p['label'], 'heading': p['heading'], 'body': p['body'], 'page': p['page']})
