@@ -259,3 +259,11 @@ details > summary::-webkit-details-marker { display: none; }
 .popin .wt b { font-size: 20px; color: rgba(var(--c), 1); }
 .senses { margin: 0; padding-left: 1.3em; font-size: 13.5px; line-height: 1.7; }
 .wadd .b { white-space: nowrap; }
+/* 入口 */
+.doors { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.door { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; min-height: 120px; padding: 16px; border: 1px solid rgba(var(--c), .55); border-radius: 14px; background: linear-gradient(160deg, rgba(var(--c), .14), rgba(var(--c), .03)); box-shadow: 0 0 24px rgba(var(--c), .12); }
+.door b { font-size: 20px; color: rgba(var(--c), 1); text-shadow: 0 0 12px rgba(var(--c), .5); }
+.door span { font-size: 12px; color: var(--mu); }
+.old { margin-top: 28px; text-align: center; }
+.bar .up { color: var(--mu); }
+.cmplist.one { grid-template-columns: 1fr; }

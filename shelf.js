@@ -80,6 +80,11 @@ function api(db, demoT) {
       await drop('nodes', id);
     },
 
+    // ---- 雑メモ（前のユリの「付箋」） ----
+    async memos() { return demoT ? sortNew(demoT.stickies || []) : db.sel('stickies', 'select=id,body,created_at&order=created_at.desc&limit=200'); },
+    async addMemo(body) { if (demoT) (demoT.stickies ||= []).push({ id: crypto.randomUUID(), body, created_at: new Date().toISOString() }); else await db.ins('stickies', { body }); },
+    async dropMemo(id) { await drop('stickies', id); },
+
     // ---- 英語（英字新聞＝届いたメルマガと、納めたもの。単語帳） ----
     async words() {
       const wb = await byKey('eigo', 'eigo/単語帳');
@@ -128,6 +133,6 @@ export const head = (k) => {
 export async function shelf(demo) {
   if (!demo) return api(liveDb(), null);
   const D = await fetch('demo-yuri.json').then((r) => r.json()).catch(() => ({}));
-  const T = Object.assign({ nodes: [], cards: [], kv: {}, kakera: [] }, D.shelf || {});
+  const T = Object.assign({ nodes: [], cards: [], kv: {}, kakera: [], stickies: [] }, D.shelf || {});
   return api(null, T);
 }

@@ -33,7 +33,9 @@ async function route() {
   const [, a, b, c, d] = (location.hash.slice(1) || '/').split('/');
   ON = {};
   try {
-    if (!a) await home();
+    if (!a) await hub();
+    else if (a === 'w') await home();
+    else if (a === 'l') await learn();
     else if (a === 's') await scene(b);
     else if (a === 'q') await (b === 'new' ? newQ(c) : card(b));
     else if (a === 'm') await (c === 'cmp' ? compare(b, d) : standard(b, c));
@@ -41,7 +43,7 @@ async function route() {
     else if (a === 'd') await diaryPage();
     else if (a === 'b') await (b ? bookPage(b) : booksPage());
     else if (a === 'e') await (b === 'l' ? letterPage(c) : englishPage());
-    else await home();
+    else await hub();
   } catch (e) {
     if (e.auth) return gate();
     if (/schema cache|does not exist/.test(e.message)) {
@@ -51,10 +53,30 @@ async function route() {
     app.innerHTML = `<div class="wrap"><p class="err">${esc(e.message)}</p><a class="lnk" href="#/">ホームへ</a></div>`;
   }
 }
-const top = (title = '') => `<header class="bar"><a href="#/" class="logo" lang="ko">유리</a><span class="ttl">${title}</span><a href="#/set" class="ic" title="設定">⋯</a></header>`;
+const UP = { s: ['#/w', '仕事'], q: ['#/w', '仕事'], m: ['#/w', '仕事'], b: ['#/l', '学び＆雑メモ'] };
+const top = (title = '') => { const u = UP[(location.hash.split('/')[1] || '')]; return `<header class="bar"><a href="#/" class="logo" lang="ko">유리</a><span class="ttl">${u ? `<a class="up" href="${u[0]}">${u[1]}</a> › ` : ''}${title}</span><a href="#/set" class="ic" title="設定">⋯</a></header>`; };
 const dot = (rb, manual) => `<i class="sq${manual ? ' dash' : ''}" style="--c:${manual ? '138,138,163' : col(rb)}"></i>`;
 
-// ---------- ホーム ----------
+// ---------- 入口：仕事・日記・学び＆雑メモ・英語 ----------
+const DOORS = [['w', '仕事', '場面・基準・疑問', '79,168,255'], ['d', '日記', '日々のこと', '255,79,168'], ['l', '学び＆雑メモ', '研修・読書・メモ', '255,122,89'], ['e', '英語', '英字新聞・単語帳', '41,227,255']];
+async function hub() {
+  app.innerHTML = `${top()}<div class="wrap narrow"><div class="doors">${DOORS.map(([k, n, sub, c]) => `<a class="door" href="#/${k}" style="--c:${c}"><b>${n}</b><span>${sub}</span></a>`).join('')}</div>
+    <p class="old"><a class="lnk" href="old.html">しまったもの（前のユリ）</a></p></div>`;
+}
+async function learn() {
+  const S = await shelfApi();
+  const [books, memos] = await Promise.all([S.books(), S.memos()]);
+  app.innerHTML = `${top('学び＆雑メモ')}<div class="wrap narrow shelfp" style="--c:255,122,89">
+    <section><h2>雑メモ</h2><form class="ed" id="mnew"><textarea class="grow" name="body" rows="2" placeholder="思いついたこと、あとで調べたいこと"></textarea><div class="edf"><span class="grow1"></span><button class="b y">残す</button></div></form>
+      <div class="memos">${memos.map((m) => `<article class="dent"><div class="dh"><b>${md(localDay(m.created_at))}</b><button class="lnk bare warnc" data-a="mdel" data-id="${m.id}">消す</button></div>${prose(m.body)}</article>`).join('') || '<p class="mute">まだありません</p>'}</div></section>
+    <section><h2>研修・読書 <a class="add" href="#/b">開く ›</a></h2><div class="books">${books.slice(0, 6).map((b) => `<a class="bk${b.end ? ' done' : ''}" href="#/b/${b.id}"><b>${esc(b.title)}</b>${b.author ? `<span>${esc(b.author)}</span>` : ''}</a>`).join('') || '<a class="bk" href="#/b"><b>＋ 本を足す</b></a>'}</div></section>
+  </div>`;
+  autoGrow();
+  $('#mnew').addEventListener('submit', async (e) => { e.preventDefault(); const body = String(new FormData(e.target).get('body')).trim(); if (!body) return; await S.addMemo(body); learn(); });
+  ON.mdel = async (el) => { if (!confirm('このメモを消します。')) return; await S.dropMemo(el.dataset.id); learn(); };
+}
+
+// ---------- 仕事 ----------
 async function home() {
   await loadHome();
   const d = HOME;
@@ -85,19 +107,18 @@ async function home() {
   }).join('');
   const rbOf = (sid) => HOME.std.get(sid)?.rulebook;
   const cmp = d.allq.filter((x) => new Set(x.stds.map(rbOf).filter(Boolean)).size >= 2);
-  const cmpHtml = cmp.length ? `<section><h2>比べる <span class="mute">財表監査 ⇄ J-SOX</span></h2><div class="cmplist">${cmp.map((x) => `<a class="cmpi" href="#/q/${x.id}">${[...new Set(x.stds.map(rbOf).filter(Boolean))].map((rb) => dot(rb)).join('')}<span>${esc(x.body)}</span></a>`).join('')}</div></section>` : '';
+  const cmpHtml = cmp.length ? `<h2>比べる <span class="mute">財表監査 ⇄ J-SOX</span></h2><div class="cmplist one">${cmp.map((x) => `<a class="cmpi" href="#/q/${x.id}">${[...new Set(x.stds.map(rbOf).filter(Boolean))].map((rb) => dot(rb)).join('')}<span>${esc(x.body)}</span></a>`).join('')}</div>` : '';
   const qs = d.qs.map(qRow).join('') || '<p class="mute">まだ疑問はありません</p>';
-  app.innerHTML = `${top()}<div class="wrap">
+  app.innerHTML = `${top('仕事')}<div class="wrap">
     ${rev}${stale ? `<div class="warn">最近チェックできていません（最後：${md((lastOk || last).at.slice(0, 10))}）</div>` : ''}
     <div class="find"><input id="find" type="search" placeholder="ことば・疑問・場面・基準をさがす" autocomplete="off" enterkeyhint="search"></div>
     <div id="res" hidden></div>
     <div id="body">
-      ${cmpHtml}
       <section><h2>場面</h2><div class="phases">${scenes}</div></section>
       <section><h2>地図</h2><div class="map">${map}</div></section>
       <section class="two">
         <div><h2>最近の疑問 <a class="add" href="#/q/new">＋ 書く</a></h2><div class="qs">${qs}</div></div>
-        <div><h2>ほかの棚</h2><div class="later">${[['d', '日記'], ['e', '英語'], ['b', '研修・読書']].map(([k, n]) => `<a href="#/${k}" class="ltile on">${n}</a>`).join('')}<a href="old.html" class="ltile old">しまったもの</a></div></div>
+        <div>${cmpHtml || '<h2>比べる</h2><p class="mute">まだありません</p>'}</div>
       </section>
     </div></div>`;
   const f = $('#find');
