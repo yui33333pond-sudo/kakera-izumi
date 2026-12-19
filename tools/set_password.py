@@ -5,12 +5,19 @@ import getpass, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from sb import SB, ROOT
 
+def ask(msg):   # Mac の画面に入力欄を出す（打った文字は●で隠れる）。やめたら None
+    r = subprocess.run(['osascript', '-e', f'display dialog "{msg}" default answer "" with hidden answer with title "ユリのパスワード" buttons {{"やめる", "OK"}} default button "OK"', '-e', 'text returned of result'], capture_output=True, text=True)
+    return r.stdout.rstrip('\n') if r.returncode == 0 else None
+
 def main():
     sb = SB()   # 今の .yuri-login で入る
+    dialog = '--dialog' in sys.argv
     while True:
-        a = getpass.getpass('新しいパスワード（8文字以上・画面には出ません）：')
+        a = ask('新しいパスワードを打ってください（8文字以上）') if dialog else getpass.getpass('新しいパスワード（8文字以上・画面には出ません）：')
+        if a is None: print('やめました'); return
         if len(a) < 8: print('8文字以上にしてください'); continue
-        if getpass.getpass('もう一度：') != a: print('2回が違いました。もう一度'); continue
+        b = ask('確かめのため、もう一度') if dialog else getpass.getpass('もう一度：')
+        if b != a: print('2回が違いました。もう一度'); continue
         break
     sb._req('PUT', '/auth/v1/user', {'password': a})
     path = os.path.join(ROOT, '.yuri-login')
