@@ -197,3 +197,8 @@ details > summary::-webkit-details-marker { display: none; }
 .side .lk { background: rgba(10, 12, 20, .45); }
 .lnk.bare { background: none; border: 0; padding: 0; cursor: pointer; }
 .lt .orig { flex-basis: 100%; margin-top: 6px; }
+.cols.wide { grid-template-columns: 2.2fr 1fr; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+@media (max-width: 1000px) { .pair { grid-template-columns: 1fr; } }
+.side-h { margin: 0 0 8px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px; color: rgba(var(--c), 1); }
+@media (max-width: 820px) { .cols.wide { grid-template-columns: 1fr; } }

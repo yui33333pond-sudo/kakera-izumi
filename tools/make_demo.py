@@ -33,8 +33,12 @@ for code in sorted(idx, key=lambda c: c):
 # J-SOX（内基報1号）と比べるカード1枚
 nk = parse(open(os.path.join(ROOT, 'content', 'jsox', 'nkh1.txt'), encoding='utf-8').read(), 'nkh1')
 jid = next(x['id'] for x in T['standards'] if x['rulebook'] == 'jsox' and x['code'] == '報告書第1号')
+jdr = json.load(open(os.path.join(ROOT, 'content', 'jsox', '報告書第1号.draft.json'), encoding='utf-8'))
 for p in nk['paras']:
-    T['paragraphs'].append({'id': u(), 'standard_id': jid, 'seq': p['seq'], 'kind': p['kind'], 'label': p['label'], 'heading': p['heading'], 'body': p['body'], 'page': p['page']})
+    i = u(); T['paragraphs'].append({'id': i, 'standard_id': jid, 'seq': p['seq'], 'kind': p['kind'], 'label': p['label'], 'heading': p['heading'], 'body': p['body'], 'page': p['page']})
+    if p['label'] in jdr['summaries'] and p['kind'] == 'req':
+        T['summaries'].append({'paragraph_id': i, 'body': jdr['summaries'][p['label']], 'state': 'draft'})
+        for k in jdr['scenes'].get(p['label'], []): T['scene_paragraphs'].append({'scene_id': sk[k], 'paragraph_id': i})
 for p in T['paragraphs']: p.pop('parent', None)
 std = {s['code']: s['id'] for s in T['standards'] if s['rulebook'] == 'kanki'}
 para = lambda c, l: next(p['id'] for p in T['paragraphs'] if p['standard_id'] == std[c] and p['label'] == l)

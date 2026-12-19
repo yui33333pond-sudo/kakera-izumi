@@ -135,7 +135,7 @@ async function find(t) {
 }
 
 // ---------- 項の行（場面・マスで共通） ----------
-const rowHtml = (r, rb = 'kanki') => `<div class="row st-${st(r)}" data-pid="${r.pid}" style="--c:${col(rb)}">
+const rowHtml = (r, rb = 'kanki') => `<div class="row st-${st(r)}" data-pid="${r.pid}" data-rb="${rb}" style="--c:${col(rb)}">
   <div class="rh" data-a="open"><b>${esc(lab(r.label))}</b><span class="sm">${r.sum ? esc(r.sum.body) : '<i>要約はまだ</i>'}</span>${r.sum && r.sum.state !== 'draft' ? `<small class="tag">${STATE[r.sum.state]}</small>` : ''}</div>
   <div class="ex" hidden></div></div>`;
 
@@ -185,18 +185,24 @@ async function scene(id) {
   const groups = new Map();
   for (const r of d.rows) { if (!groups.has(r.std)) groups.set(r.std, []); groups.get(r.std).push(r); }
   const order = [...groups.keys()].sort((a, b) => String(HOME.std.get(a)?.sort).localeCompare(String(HOME.std.get(b)?.sort)));
-  const left = order.map((sid) => {
-    const sd = HOME.std.get(sid), rs = groups.get(sid).sort((a, b) => a.seq - b.seq);
-    return `<div class="grp"><a class="gh" href="#/m/${sid}">${dot(sd?.rulebook || 'kanki')}<b>${esc(stdName(sd))}</b><span>${esc(sd?.name || '')}</span></a>${rs.map((r) => rowHtml(r)).join('')}</div>`;
-  }).join('') || '<p class="mute">まだこの場面に項が振り分けられていません</p>';
-  const other = HOME.rulebooks.filter((rb) => rb.kind !== 'mark' && rb.key !== 'kanki').map((rb) => {
+  const grp = (sid) => {
+    const sd = HOME.std.get(sid), rb = sd?.rulebook || 'kanki', rs = groups.get(sid).sort((a, b) => a.seq - b.seq);
+    return `<div class="grp"><a class="gh" href="#/m/${sid}">${dot(rb)}<b>${esc(stdName(sd))}</b><span>${esc(sd?.name || '')}</span></a>${rs.map((r) => rowHtml(r, rb)).join('')}</div>`;
+  };
+  const rbOf = (sid) => HOME.std.get(sid)?.rulebook || 'kanki';
+  const kan = order.filter((x) => rbOf(x) === 'kanki').map(grp).join('');
+  const js = order.filter((x) => rbOf(x) === 'jsox').map(grp).join('');
+  const left = js
+    ? `<div class="pair"><div><h5 class="side-h" style="--c:${col('kanki')}">${dot('kanki')}財表監査（監基報）</h5>${kan || '<p class="mute">この場面の監基報はまだ</p>'}</div><div><h5 class="side-h" style="--c:${col('jsox')}">${dot('jsox')}J-SOX</h5>${js}</div></div>`
+    : kan || '<p class="mute">まだこの場面に項が振り分けられていません</p>';
+  const other = HOME.rulebooks.filter((rb) => rb.kind !== 'mark' && rb.key !== 'kanki' && !(rb.key === 'jsox' && js)).map((rb) => {
     const xs = d.skel.filter((x) => x.std?.rulebook === rb.key);
     return `<div class="pnl" style="--c:${rgb(rb.color)}"><h4>${dot(rb.key)}${esc(rb.name)}</h4>${xs.length ? xs.map((x) => `<a class="hit" href="#/m/${x.std.id}"><b>${esc(x.std.code)}</b><span>${esc(x.note || x.std.name)}</span></a>`).join('') : '<p class="mute">骨組みだけ（第2弾）</p>'}</div>`;
   }).join('');
   const phase = Object.fromEntries(PH)[s.phase];
   app.innerHTML = `${top(`${phase} › ${esc(s.name)}`)}<div class="wrap">
     <h1 class="h1">${esc(s.name)}<small>${phase}</small></h1>
-    ${ratio(d.rows)}<div class="cols"><div class="main">${left}</div>
+    ${ratio(d.rows)}<div class="cols${js ? ' wide' : ''}"><div class="main">${left}</div>
     <aside>
       <div class="pnl man"><h4>${dot('', true)}法人マニュアル</h4><p>${s.manual_note ? '見るところ：' + esc(s.manual_note) : '<span class="mute">見るところをメモできます</span>'}</p></div>
       ${other}
