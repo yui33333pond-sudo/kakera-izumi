@@ -80,12 +80,16 @@ async function home() {
         <b>${esc(s.code)}</b><span>${esc(s.name)}</span>${h ? `<i class="heat">×${h}</i>` : ''}</a>`;
     }).join('')}</div></div>`;
   }).join('');
+  const rbOf = (sid) => HOME.std.get(sid)?.rulebook;
+  const cmp = d.allq.filter((x) => new Set(x.stds.map(rbOf).filter(Boolean)).size >= 2);
+  const cmpHtml = cmp.length ? `<section><h2>比べる <span class="mute">財表監査 ⇄ J-SOX</span></h2><div class="cmplist">${cmp.map((x) => `<a class="cmpi" href="#/q/${x.id}">${[...new Set(x.stds.map(rbOf).filter(Boolean))].map((rb) => dot(rb)).join('')}<span>${esc(x.body)}</span></a>`).join('')}</div></section>` : '';
   const qs = d.qs.map(qRow).join('') || '<p class="mute">まだ疑問はありません</p>';
   app.innerHTML = `${top()}<div class="wrap">
     ${rev}${stale ? `<div class="warn">最近チェックできていません（最後：${md((lastOk || last).at.slice(0, 10))}）</div>` : ''}
     <div class="find"><input id="find" type="search" placeholder="ことば・疑問・場面・基準をさがす" autocomplete="off" enterkeyhint="search"></div>
     <div id="res" hidden></div>
     <div id="body">
+      ${cmpHtml}
       <section><h2>場面</h2><div class="phases">${scenes}</div></section>
       <section><h2>地図</h2><div class="map">${map}</div></section>
       <section class="two">
@@ -237,12 +241,17 @@ async function compare(id, other) {
 async function card(id) {
   await ensureHome();
   const d = await D.question(id), qq = d.q;
-  const links = d.links.map((l) => {
+  const one = (l) => {
     const s = l.std;
-    return `<div class="lk${l.manual ? ' man' : ''}">${dot(s?.rulebook, l.manual)}<div class="lt"><b>${l.manual ? '法人マニュアル' : esc(stdName(s))} ${l.para ? esc(lab(l.para.label)) : ''}</b><span>${esc(l.what || '')}</span>
-      ${l.para ? `<a class="lnk" href="#/m/${l.para.standard_id}/${l.para.id}">原文 ›</a>` : s ? `<a class="lnk" href="#/m/${s.id}">マス ›</a>` : ''}</div><button class="x" data-a="unlink" data-id="${l.id}" title="外す">×</button></div>`;
-  }).join('');
-  app.innerHTML = `${top('疑問')}<div class="wrap narrow">
+    return `<div class="lk${l.manual ? ' man' : ''}">${dot(s?.rulebook, l.manual)}<div class="lt"><b>${l.manual ? '法人マニュアル' : esc(stdName(s))} ${l.para ? esc(lab(l.para.label)) : ''}</b><span>${esc((l.what || '').replace(/^(財表|J-SOX|一体)：/, ''))}</span>
+      ${l.para ? `<button class="lnk bare" data-a="lorig" data-pid="${l.para.id}">▸ 原文</button><a class="lnk" href="#/m/${l.para.standard_id}/${l.para.id}">マス ›</a>` : s ? `<a class="lnk" href="#/m/${s.id}">マス ›</a>` : ''}
+      <div class="orig" hidden></div></div><button class="x" data-a="unlink" data-id="${l.id}" title="外す">×</button></div>`;
+  };
+  const sides = [...new Set(d.links.filter((l) => !l.manual && l.std).map((l) => l.std.rulebook))];
+  const links = sides.length >= 2
+    ? `<div class="cmpq">${sides.map((rb) => `<div class="side" style="--c:${col(rb)}"><h5>${dot(rb)}${rb === 'kanki' ? '財表監査（監基報）' : esc(RB[rb]?.name || rb)}</h5>${d.links.filter((l) => !l.manual && l.std?.rulebook === rb).map(one).join('')}</div>`).join('')}</div>${d.links.filter((l) => l.manual).map(one).join('')}`
+    : d.links.map(one).join('');
+  app.innerHTML = `${top(sides.length >= 2 ? '比べる' : '疑問')}<div class="wrap${sides.length >= 2 ? '' : ' narrow'}">
     <textarea class="qbody" id="qb" rows="1">${esc(qq.body)}</textarea>
     <div class="ans"><h4>自分仕様の答え</h4><textarea id="qa" rows="2" placeholder="わかったことを、自分のことばで">${esc(qq.answer || '')}</textarea></div>
     <h4 class="sub">見るところ</h4><div class="links">${links || '<p class="mute">まだありません</p>'}</div>
@@ -266,6 +275,11 @@ async function card(id) {
     $('#ls').insertAdjacentHTML('beforeend', all.map((s) => `<option value="${s.id}">${esc(stdName(s))} ${esc(s.name.slice(0, 18))}</option>`).join(''));
   }, { once: true });
   ON.again = async (el) => { el.disabled = true; await D.again(qq, $('#memo').value.trim()); HOME = null; card(id); };
+  ON.lorig = async (el) => {
+    const o = el.closest('.lt').querySelector('.orig');
+    if (!o.dataset.done) { o.textContent = (await D.para(el.dataset.pid)).body; o.dataset.done = 1; }
+    o.hidden = !o.hidden; el.textContent = o.hidden ? '▸ 原文' : '▾ 原文をたたむ';
+  };
   ON.unlink = async (el) => { await D.removeLink(el.dataset.id); card(id); };
   ON.link = async () => {
     const sv = $('#ls').value, l = normLabel($('#ll').value), what = $('#lw').value.trim();

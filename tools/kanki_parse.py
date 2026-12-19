@@ -19,13 +19,14 @@ def parse(text, code):
     pages = re.split(r'=====PAGE (\d+)=====\n', text)[1:]
     first = pages[1] if len(pages) > 1 else ''
     draft = '公開草案' in first[:200]
-    head_lines = [re.sub(r'\s+', '', l.translate(Z2H)) for l in first.split('\n')[:15]]
+    head_lines = [re.sub(r'\s+', '', l.translate(Z2H)) for l in first.split('\n')[:30]]
     name = ''
     for i, l in enumerate(head_lines):
-        if l == f'監査基準報告書{code}' and i + 1 < len(head_lines): name = head_lines[i + 1]
+        if (l == f'監査基準報告書{code}' or re.fullmatch(r'.+基準報告書第\d+号', l)) and i + 1 < len(head_lines) and not name: name = head_lines[i + 1]
     ver = [l for l in head_lines if '改正' in l and re.search(r'\d{4}年', l)]
     pub = [l for l in head_lines if re.match(r'^\d{4}年\d{1,2}月\d{1,2}日', l)]
-    vlabel = ver[-1] if ver else (pub[0] + '公表' if pub else None)
+    last = [l for l in ver if '最終改正' in l]
+    vlabel = last[0] if last else ver[-1] if ver else (pub[0] + '公表' if pub else None)
     # 本文の行（ページの頭の「監基報NNN」と足の「- N -」を除く）。本文は《Ⅰ から
     lines = []
     for k in range(0, len(pages), 2):

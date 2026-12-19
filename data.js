@@ -8,7 +8,7 @@ const like = (t) => `"*${String(t).replace(/["\\]/g, '')}*"`;
 // ---------- 本物 ----------
 export const live = {
   async home() {
-    const [rulebooks, standards, prog, heat, scenes, sprog, qs, revs, checks] = await Promise.all([
+    const [rulebooks, standards, prog, heat, scenes, sprog, qs, revs, checks, allq] = await Promise.all([
       q('rulebooks', 'select=key,name,color,kind&order=sort'),
       q('standards', 'select=id,rulebook,code,name,sort&is_current=eq.true&order=sort'),
       q('standard_progress', 'select=*'),
@@ -18,8 +18,9 @@ export const live = {
       q('questions', 'select=id,body,count,last_at,question_links(manual,standard_id,paragraphs(standard_id))&order=last_at.desc,created_at.desc&limit=6'),
       q('revisions', 'select=*&state=in.(new,taken)&order=detected_at.desc'),
       q('checks', 'select=at,ok&order=at.desc&limit=5'),
+      q('questions', 'select=id,body,count,last_at,question_links(manual,standard_id,paragraphs(standard_id))&order=created_at'),
     ]);
-    return { rulebooks, standards, prog, heat, scenes, sprog, qs: qs.map(flatQ), revs, checks };
+    return { rulebooks, standards, prog, heat, scenes, sprog, qs: qs.map(flatQ), revs, checks, allq: allq.map(flatQ) };
   },
   async sceneStds(sid) {
     const r = await q('scene_paragraphs', `select=paragraphs(standard_id)&scene_id=eq.${sid}`);
@@ -119,7 +120,7 @@ export async function demoStore() {
       for (const qq of T.questions) for (const s of new Set(fq(qq).stds)) heat.set(s, (heat.get(s) || 0) + qq.count);
       const sprog = T.scenes.map((sc) => { const r = T.scene_paragraphs.filter((x) => x.scene_id === sc.id).map((x) => P.get(x.paragraph_id)).filter((p) => p && p.kind === 'req'); return { scene_id: sc.id, reqs: r.length, done: r.filter((p) => sm.get(p.id)?.state === 'done').length }; });
       return { rulebooks: T.rulebooks, standards: T.standards.filter((s) => s.is_current), prog, heat: [...heat].map(([standard_id, h]) => ({ standard_id, heat: h })), scenes: T.scenes, sprog,
-        qs: T.questions.slice().sort((a, b) => b.last_at.localeCompare(a.last_at)).slice(0, 6).map(fq), revs: T.revisions.filter((r) => r.state !== 'done'), checks: T.checks.slice().sort((a, b) => b.at.localeCompare(a.at)) };
+        qs: T.questions.slice().sort((a, b) => b.last_at.localeCompare(a.last_at)).slice(0, 6).map(fq), allq: T.questions.map(fq), revs: T.revisions.filter((r) => r.state !== 'done'), checks: T.checks.slice().sort((a, b) => b.at.localeCompare(a.at)) };
     },
     async sceneStds(sid) { return new Set(T.scene_paragraphs.filter((x) => x.scene_id === sid).map((x) => P.get(x.paragraph_id)?.standard_id).filter(Boolean)); },
     async scene(sid) {

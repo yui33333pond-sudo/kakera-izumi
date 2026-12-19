@@ -185,3 +185,15 @@ details > summary::-webkit-details-marker { display: none; }
 .gate { max-width: 340px; margin: 16vh auto 0; padding: 0 20px; }
 .gate form { display: grid; gap: 8px; }
 .gate input { padding: 11px 12px; background: var(--p2); border: 1px solid var(--ln2); border-radius: var(--r); outline: none; }
+
+/* 比べる */
+.cmplist { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+.cmpi { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border: 1px solid var(--ln2); background: linear-gradient(90deg, rgba(79,168,255,.07), rgba(155,123,255,.07)); border-radius: var(--r); font-size: 13px; }
+.cmpi span { flex: 1; margin-left: 4px; }
+.cmpq { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 6px; }
+@media (max-width: 720px) { .cmpq { grid-template-columns: 1fr; } }
+.side { padding: 10px; border: 1px solid rgba(var(--c), .45); background: rgba(var(--c), .05); border-radius: var(--r); }
+.side h5 { margin: 0 0 8px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px; color: rgba(var(--c), 1); }
+.side .lk { background: rgba(10, 12, 20, .45); }
+.lnk.bare { background: none; border: 0; padding: 0; cursor: pointer; }
+.lt .orig { flex-basis: 100%; margin-top: 6px; }
