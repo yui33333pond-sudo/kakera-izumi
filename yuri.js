@@ -38,6 +38,9 @@ async function route() {
     else if (a === 'q') await (b === 'new' ? newQ(c) : card(b));
     else if (a === 'm') await (c === 'cmp' ? compare(b, d) : standard(b, c));
     else if (a === 'set') await settings();
+    else if (a === 'd') await diaryPage();
+    else if (a === 'b') await (b ? bookPage(b) : booksPage());
+    else if (a === 'e') await (b === 'l' ? letterPage(c) : englishPage());
     else await home();
   } catch (e) {
     if (e.auth) return gate();
@@ -94,7 +97,7 @@ async function home() {
       <section><h2>地図</h2><div class="map">${map}</div></section>
       <section class="two">
         <div><h2>最近の疑問 <a class="add" href="#/q/new">＋ 書く</a></h2><div class="qs">${qs}</div></div>
-        <div><h2>ほかの棚</h2><div class="later">${['日記', '英語', '研修・読書'].map((n) => `<a href="old.html" class="ltile">${n}</a>`).join('')}<a href="old.html" class="ltile old">しまったもの</a></div></div>
+        <div><h2>ほかの棚</h2><div class="later">${[['d', '日記'], ['e', '英語'], ['b', '研修・読書']].map(([k, n]) => `<a href="#/${k}" class="ltile on">${n}</a>`).join('')}<a href="old.html" class="ltile old">しまったもの</a></div></div>
       </section>
     </div></div>`;
   const f = $('#find');
@@ -209,6 +212,192 @@ async function scene(id) {
       <div class="pnl"><h4>この場面の疑問</h4>${d.qs.map(qRow).join('') || '<p class="mute">まだありません</p>'}<a class="add" href="#/q/new/${s.id}">＋ この場面で疑問を書く</a></div>
     </aside></div></div>`;
   rowActions(d.rows, () => { $('.ratio').outerHTML = ratio(d.rows); });
+}
+
+// ---------- ほかの棚（日記・英語・読書）：前のユリと同じデータ ----------
+let SH = null;
+const shelfApi = async () => SH || (SH = await import('./shelf.js').then((m) => m.shelf(demo)));
+const NUM = /^\s*([①-⑳]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）])\s*(.*)$/, BUL = /^\s*(?:[・•●]|[-－*]\s)\s*(.*)$/;
+function prose(body) {   // 改行・「・」・「①」・「■」をそのまま見やすく
+  const out = []; let list = null;
+  const flush = () => { if (list) { out.push(list.h + `</${list.t}>`); list = null; } };
+  for (const ln of String(body || '').split('\n')) {
+    let m;
+    if ((m = ln.match(/^\s*■\s*(.*)$/))) { flush(); out.push(`<b class="ph2">${esc(m[1])}</b>`); }
+    else if ((m = ln.match(NUM))) { if (list?.t !== 'ol') { flush(); list = { t: 'ol', h: '<ol class="pl">' }; } list.h += `<li><span class="mk">${esc(m[1])}</span>${esc(m[2])}</li>`; }
+    else if ((m = ln.match(BUL))) { if (list?.t !== 'ul') { flush(); list = { t: 'ul', h: '<ul class="pl">' }; } list.h += `<li>${esc(m[1])}</li>`; }
+    else { flush(); out.push(`<span class="pline">${esc(ln) || '&nbsp;'}</span>`); }
+  }
+  flush();
+  return `<div class="prose">${out.join('')}</div>`;
+}
+const fmt = '<span class="fmt"><button type="button" class="b" data-a="bul" title="箇条書き">・</button><button type="button" class="b" data-a="num" title="番号">①</button><button type="button" class="b" data-a="hd" title="見出し">■</button></span>';
+function lineStart(ta, make) {   // カーソルの行の頭に印をつける（①は前の行の続きの番号）
+  const v = ta.value, at = ta.selectionStart, ls = v.lastIndexOf('\n', at - 1) + 1;
+  const prev = v.slice(0, Math.max(0, ls - 1)).split('\n').pop() || '';
+  const mk = make(prev), rest = v.slice(ls), bare = rest.replace(/^\s*(?:[・■]|[①-⑳])\s*/, ''), cut = rest.length - bare.length;
+  ta.value = v.slice(0, ls) + mk + bare;
+  ta.focus(); ta.selectionStart = ta.selectionEnd = ls + mk.length + Math.max(0, at - ls - cut);
+  ta.dispatchEvent(new Event('input'));
+}
+const fmtOn = () => {
+  const ta = (el) => el.closest('form, .ed')?.querySelector('textarea');
+  ON.bul = (el) => lineStart(ta(el), () => '・');
+  ON.hd = (el) => lineStart(ta(el), () => '■ ');
+  ON.num = (el) => lineStart(ta(el), (prev) => { const m = prev.trim().match(/^([①-⑳])/); return m && m[1] !== '⑳' ? String.fromCharCode(m[1].charCodeAt(0) + 1) : '①'; });
+};
+const WD = '日月火水木金土';
+const localDay = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const dayLabel = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）`; };
+const autoGrow = () => document.querySelectorAll('textarea.grow').forEach((ta) => { grow(ta); ta.addEventListener('input', () => grow(ta)); });
+
+// 日記：上で書いて、下に月ごとに並ぶ
+async function diaryPage() {
+  const S = await shelfApi(), { today } = await import('./shelf.js');
+  const list = await S.diary();
+  const months = [...new Set(list.map((c) => localDay(c.created_at).slice(0, 7)))];
+  app.innerHTML = `${top('日記')}<div class="wrap narrow shelfp" style="--c:255,79,168">
+    <form class="ed" id="dnew"><div class="edh"><input type="date" name="date" value="${today()}" required>${fmt}</div>
+      <textarea class="grow" name="body" rows="3" placeholder="どこに行った、誰といた、どうだった"></textarea>
+      <div class="edf"><span class="mute">書いた日の月に入ります</span><button class="b y">書く</button></div></form>
+    ${months.map((ym) => `<section><h2>${+ym.slice(0, 4)}年${+ym.slice(5)}月 <span class="mute">${list.filter((c) => localDay(c.created_at).startsWith(ym)).length}</span></h2>
+      ${list.filter((c) => localDay(c.created_at).startsWith(ym)).map((c) => `<article class="dent" data-id="${c.id}"><div class="dh"><b>${dayLabel(c.created_at)}</b><button class="lnk bare" data-a="dedit" data-id="${c.id}">直す</button></div>${prose(c.body)}</article>`).join('')}</section>`).join('') || '<p class="mute">まだ何も書いていません</p>'}
+  </div>`;
+  fmtOn(); autoGrow();
+  $('#dnew').addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = new FormData(e.target), body = String(f.get('body')).trim();
+    if (!body) return;
+    e.target.querySelector('button.y').disabled = true;
+    await S.writeDiary(String(f.get('date')), body); diaryPage();
+  });
+  ON.dedit = (el) => {
+    const c = list.find((x) => x.id === el.dataset.id), art = el.closest('.dent');
+    art.innerHTML = `<form class="ed"><div class="edh"><input type="date" name="date" value="${localDay(c.created_at)}" required>${fmt}</div><textarea class="grow" name="body">${esc(c.body)}</textarea>
+      <div class="edf"><button type="button" class="lnk bare warnc" data-a="ddel" data-id="${c.id}">消す</button><span class="grow1"></span><button type="button" class="b" data-a="dcancel">やめる</button><button class="b y">直す</button></div></form>`;
+    autoGrow();
+    art.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      await S.editDiary(c.id, String(f.get('date')), String(f.get('body')).trim()); diaryPage();
+    });
+  };
+  ON.dcancel = () => diaryPage();
+  ON.ddel = async (el) => { if (!confirm('この日の日記を消します。元に戻せません。')) return; await S.dropCard(el.dataset.id); diaryPage(); };
+}
+
+// 読書：題名・著者・読み始め・読み終わり。中身は自由に
+const bookDates = (b) => (b.start ? `${b.start.replace(/-/g, '/')} 〜 ${b.end ? b.end.replace(/-/g, '/') : '読書中'}` : b.end ? `〜 ${b.end.replace(/-/g, '/')}` : '');
+const bookForm = (b = {}, today = '') => `<form class="ed bookf"><input name="title" placeholder="題名" required value="${esc(b.title || '')}" autocomplete="off"><input name="author" placeholder="著者" value="${esc(b.author || '')}" autocomplete="off">
+  <div class="two2"><label>読み始め<input type="date" name="start" value="${esc(b.id ? b.start || '' : today)}"></label><label>読み終わり<input type="date" name="end" value="${esc(b.end || '')}"></label></div>
+  <div class="edf">${b.id ? '<button type="button" class="lnk bare warnc" data-a="bdel">この本を消す</button>' : ''}<span class="grow1"></span>${b.id ? '<button type="button" class="b" data-a="bcancel">やめる</button>' : ''}<button class="b y">${b.id ? '直す' : '足す'}</button></div></form>`;
+const bookMeta = (f) => ({ author: String(f.get('author') || '').trim(), start: f.get('start') || '', end: f.get('end') || '' });
+async function booksPage() {
+  const S = await shelfApi(), { today } = await import('./shelf.js');
+  const list = await S.books();
+  const years = [...new Set(list.map((b) => (b.start || '').slice(0, 4) || '日付なし'))];
+  app.innerHTML = `${top('研修・読書')}<div class="wrap narrow shelfp" style="--c:255,122,89">
+    <details class="addb"><summary>＋ 本を足す</summary>${bookForm({}, today())}</details>
+    ${years.map((y) => `<section><h2>${y}</h2><div class="books">${list.filter((b) => ((b.start || '').slice(0, 4) || '日付なし') === y).map((b) =>
+      `<a class="bk${b.end ? ' done' : ''}" href="#/b/${b.id}"><b>${esc(b.title)}</b>${b.author ? `<span>${esc(b.author)}</span>` : ''}<small>${esc(bookDates(b))}${b.end ? '・読了' : ''}</small></a>`).join('')}</div></section>`).join('') || '<p class="mute">まだ本がありません。「＋ 本を足す」から1冊ずつ</p>'}
+  </div>`;
+  $('.bookf').addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = new FormData(e.target);
+    const id = await S.saveBook(null, String(f.get('title')).trim(), bookMeta(f)); location.hash = `#/b/${id}`;
+  });
+}
+async function bookPage(id) {
+  const S = await shelfApi();
+  const b = await S.book(id);
+  if (!b) { location.hash = '#/b'; return; }
+  app.innerHTML = `${top('研修・読書')}<div class="wrap narrow shelfp" style="--c:255,122,89">
+    <div id="bhead"><h1 class="h1">${esc(b.title)}</h1><p class="bmeta">${b.author ? `<span>${esc(b.author)}</span>` : ''}<span>${esc(bookDates(b))}</span>${b.end ? '<span class="tag">読了</span>' : ''}<button class="lnk bare" data-a="bedit">直す</button></p></div>
+    <div class="ed"><div class="edh"><span class="mute">中身（自由に。書くとそのまま残ります）</span>${fmt}</div><textarea class="grow" id="btext" rows="8" placeholder="学んだこと、残したい一文、思ったこと">${esc(b.text)}</textarea><div class="edf"><span class="mute" id="bsaved"></span></div></div>
+    <p><a class="lnk" href="#/b">‹ 本の一覧</a></p></div>`;
+  fmtOn(); autoGrow();
+  let timer = null;
+  const save = async () => { clearTimeout(timer); await S.saveBookText(b, $('#btext').value); $('#bsaved').textContent = 'しまいました'; };
+  $('#btext').addEventListener('input', () => { $('#bsaved').textContent = ''; clearTimeout(timer); timer = setTimeout(save, 1200); });
+  $('#btext').addEventListener('change', save);
+  ON.bedit = () => {
+    $('#bhead').innerHTML = bookForm(b);
+    $('#bhead form').addEventListener('submit', async (e) => { e.preventDefault(); const f = new FormData(e.target); await S.saveBook(b.id, String(f.get('title')).trim(), bookMeta(f)); bookPage(id); });
+  };
+  ON.bcancel = () => bookPage(id);
+  ON.bdel = async () => { if (!confirm(`「${b.title}」と中身を消します。元に戻せません。`)) return; await S.dropBook(b.id); location.hash = '#/b'; };
+}
+
+// 英語：今日の英単語、単語帳、英字新聞（記事の単語を押すと意味が出る）
+let KNOWN = new Set();
+const knownForm = (w) => { w = w.toLowerCase(); return KNOWN.has(w) || ['s', 'es', 'd', 'ed', 'ing'].some((e) => w.endsWith(e) && (KNOWN.has(w.slice(0, -e.length)) || KNOWN.has(w.slice(0, -e.length) + 'e'))) || (w.endsWith('ies') && KNOWN.has(w.slice(0, -3) + 'y')); };
+const wordCard = (w) => `<article class="wd${w.ok_at ? ' ok' : ''}" data-id="${w.id}"><div class="wt"><b>${esc(w.word)}</b><span class="grow1"></span><button class="lnk bare" data-a="wedit" data-id="${w.id}">直す</button><button class="chip${w.ok_at ? ' on' : ''}" data-a="wok" data-id="${w.id}">${w.ok_at ? '覚えた' : 'まだ'}</button></div>${w.mean ? `<p class="wm">${esc(w.mean)}</p>` : ''}${w.sent ? `<p class="ex">${esc(w.sent)}</p>` : ''}<small class="mute">${md(localDay(w.created_at))}${w.from ? '・' + esc(w.from) : ''}</small></article>`;
+async function englishPage() {
+  const S = await shelfApi();
+  const [{ box, list }, letters] = await Promise.all([S.words(), S.letters()]);
+  KNOWN = new Set(list.map((w) => w.word.toLowerCase()));
+  const yet = list.filter((w) => !w.ok_at), pool = yet.length ? yet : list;
+  const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
+  const tw = pool.length ? pool[day % pool.length] : null;
+  const ok = list.filter((w) => w.ok_at).length;
+  app.innerHTML = `${top('英語')}<div class="wrap shelfp" style="--c:41,227,255">
+    <section class="today"><h2>今日の英単語</h2>${tw ? `<div class="tw"><b>${esc(tw.word)}</b><details><summary>意味を見る</summary>${tw.mean ? `<p class="wm">${esc(tw.mean)}</p>` : ''}${tw.sent ? `<p class="ex">${esc(tw.sent)}</p>` : ''}<button class="chip${tw.ok_at ? ' on' : ''}" data-a="wok" data-id="${tw.id}">${tw.ok_at ? '覚えた' : '覚えたら押す'}</button></details></div>` : '<p class="mute">単語帳に単語を足すと、ここに毎日1語ずつ出ます</p>'}</section>
+    <section class="two">
+      <div><h2>英字新聞 <span class="mute">${letters.length}</span></h2><div class="letters">${letters.map((k) => { const h = (k._h = SHH(k)); return `<a class="lt" href="#/e/l/${k.id}"><small class="mute">${md(localDay(k.created_at))}${h.from ? '・' + esc(h.from) : ''}</small><b>${esc(h.subject)}</b><span>${esc(h.rest.replace(/\s+/g, ' ').slice(0, 110))}</span></a>`; }).join('') || '<p class="mute">まだ届いていません</p>'}</div></div>
+      <div><h2>単語帳 <span class="mute">${list.length}語・覚えた ${ok}</span></h2>
+        <form class="ed wadd" id="wadd"><input name="word" placeholder="単語を足す（例：accrual）" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="b y">引いて足す</button></form>
+        <div class="words">${list.map(wordCard).join('') || '<p class="mute">まだありません。記事の単語を押しても足せます</p>'}</div></div>
+    </section></div>`;
+  ON.wok = async (el) => { const w = list.find((x) => x.id === el.dataset.id); await S.okWord(w.id, !w.ok_at); englishPage(); };
+  ON.wedit = (el) => {
+    const w = list.find((x) => x.id === el.dataset.id), art = el.closest('.wd');
+    art.innerHTML = `<form class="ed"><b>${esc(w.word)}</b><input name="mean" value="${esc(w.mean)}" placeholder="意味"><textarea class="grow" name="sent" placeholder="例文">${esc(w.sent)}</textarea><div class="edf"><button type="button" class="lnk bare warnc" data-a="wdel" data-id="${w.id}">消す</button><span class="grow1"></span><button type="button" class="b" data-a="wcancel">やめる</button><button class="b y">直す</button></div></form>`;
+    autoGrow();
+    art.querySelector('form').addEventListener('submit', async (e) => { e.preventDefault(); const f = new FormData(e.target); await S.editWord({ ...w, mean: String(f.get('mean')).trim(), sent: String(f.get('sent')).trim() }); englishPage(); });
+  };
+  ON.wcancel = () => englishPage();
+  ON.wdel = async (el) => { if (!confirm('この単語を消します。')) return; await S.dropCard(el.dataset.id); englishPage(); };
+  $('#wadd').addEventListener('submit', async (e) => {
+    e.preventDefault(); const word = String(new FormData(e.target).get('word')).trim();
+    if (word) wordPop(word, '', '', async (w) => { await S.addWord(box, w); englishPage(); });
+  });
+}
+let SHH = (k) => ({ from: '', subject: '', rest: k.body });
+import('./shelf.js').then((m) => { SHH = m.head; }).catch(() => {});
+async function letterPage(id) {
+  const S = await shelfApi();
+  const [L, { box, list }] = await Promise.all([S.letter(id), S.words()]);
+  if (!L) { location.hash = '#/e'; return; }
+  KNOWN = new Set(list.map((w) => w.word.toLowerCase()));
+  const tap = (t) => String(t).split('\n').map((ln) => `<span class="pline">${ln.split(/([A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z])/).map((x, i) => (i % 2 ? `<span class="w${knownForm(x) ? ' saved' : ''}">${esc(x)}</span>` : esc(x))).join('') || '&nbsp;'}</span>`).join('');
+  app.innerHTML = `${top('英語 › 英字新聞')}<div class="wrap narrow shelfp" style="--c:41,227,255">
+    <p class="mute">${md(localDay(L.at))}${L.from ? '・' + esc(L.from) : ''}</p><h1 class="h1 art">${esc(L.subject)}</h1>
+    <p class="mute">わからない単語を押すと意味が出ます。単語帳に足せます</p>
+    <article class="article">${L.parts.map((p) => `<p>${tap(p)}</p>`).join('')}</article>
+    <p><a class="lnk" href="#/e">‹ 英語へ</a></p></div>`;
+  $('.article').addEventListener('click', (e) => {
+    const w = e.target.closest('.w'); if (!w) return;
+    wordPop(w.textContent, sentenceOf(w), L.subject, async (x) => { await S.addWord(box, x); KNOWN.add(x.word.toLowerCase()); document.querySelectorAll('.article .w').forEach((s) => s.classList.toggle('saved', knownForm(s.textContent))); });
+  });
+}
+function sentenceOf(el) {   // 押した単語のまわりの1文（例文として残す）
+  const p = el.closest('.pline'), text = p.textContent;
+  let idx = 0; for (const n of p.childNodes) { if (n === el || n.contains?.(el)) break; idx += n.textContent.length; }
+  const st = Math.max(text.lastIndexOf('. ', idx), text.lastIndexOf('? ', idx), text.lastIndexOf('! ', idx));
+  const ends = ['. ', '? ', '! '].map((s) => text.indexOf(s, idx)).filter((x) => x >= 0);
+  return text.slice(st < 0 ? 0 : st + 2, ends.length ? Math.min(...ends) + 1 : text.length).trim().slice(0, 300);
+}
+async function wordPop(word, sent, from, add) {   // 辞書（EJDict・CC0）を引いて、意味を直して足す
+  document.querySelector('.pop')?.remove();
+  const pop = document.createElement('div'); pop.className = 'pop';
+  pop.innerHTML = `<div class="popin"><div class="wt"><b>${esc(word)}</b><span class="grow1"></span><button class="b" data-x>×</button></div><p class="mute">辞書を引いています…</p></div>`;
+  document.body.append(pop);
+  pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('[data-x]')) pop.remove(); });
+  const r = await import('./dict.js').then((m) => m.lookup(word)).catch(() => null);
+  const base = r ? r.word : word.toLowerCase(), has = KNOWN.has(base);
+  pop.querySelector('.popin').innerHTML = `<div class="wt"><b>${esc(base)}</b>${base !== word.toLowerCase() ? `<small class="mute">（${esc(word)}）</small>` : ''}<span class="grow1"></span><button class="b" data-x>×</button></div>
+    ${r ? `<ol class="senses">${r.senses.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="mute">この辞書には載っていませんでした</p>'}
+    ${sent ? `<p class="ex">${esc(sent)}</p>` : ''}
+    <input id="pmean" value="${esc(r ? r.senses.slice(0, 2).join(' / ') : '')}" placeholder="意味を自分で書く">
+    <div class="edf"><a class="lnk" href="https://ejje.weblio.jp/content/${encodeURIComponent(base)}" target="_blank" rel="noopener">Weblio ↗</a><span class="grow1"></span>${has ? '<span class="tag">単語帳にある</span>' : '<button class="b y" data-add>単語帳に足す</button>'}</div>`;
+  pop.querySelector('[data-add]')?.addEventListener('click', async (e) => { e.target.disabled = true; await add({ word: base, mean: $('#pmean').value.trim(), sent, from }); pop.remove(); });
 }
 
 // ---------- 基準（マス） ----------

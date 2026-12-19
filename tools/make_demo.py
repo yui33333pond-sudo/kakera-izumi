@@ -65,5 +65,27 @@ T['question_links'] += [
 T['encounters'] = [{'question_id': q1, 'at': '2026-10-01'}, {'question_id': q1, 'at': '2026-11-14', 'memo': '期中で見直しの話が出た'}, {'question_id': q1, 'at': '2026-12-10'}, {'question_id': q2, 'at': '2026-12-01'}]
 T['revisions'] = [{'id': u(), 'rulebook': 'kanki', 'code': '315', 'published_on': '2026-12-12', 'effective_note': '2027年4月1日以後開始する事業年度から', 'state': 'new', 'detected_at': '2026-12-14'}]
 T['checks'] = [{'at': '2026-12-14T00:00:00Z', 'ok': True}]
+import uuid as _u
+_n = lambda: str(_u.uuid4())
+m11, m12, pb, wb, bk = _n(), _n(), _n(), _n(), _n()
+T['shelf'] = {
+  'nodes': [
+    {'id': m11, 'shelf': 'nichijo', 'key': 'nichijo/2026-11', 'title': '2026年11月', 'sort': '005.2026-11'},
+    {'id': m12, 'shelf': 'nichijo', 'key': 'nichijo/2026-12', 'title': '2026年12月', 'sort': '005.2026-12'},
+    {'id': pb, 'shelf': 'eigo', 'key': 'eigo/英字新聞', 'title': '英字新聞', 'sort': '004.1'},
+    {'id': wb, 'shelf': 'eigo', 'key': 'eigo/単語帳', 'title': '単語帳', 'sort': '004.2'},
+    {'id': bk, 'shelf': 'hon', 'key': 'hon/demo', 'title': '監査の基本がわかる本（例）', 'sort': '003.2026-12-01'},
+  ],
+  'cards': [
+    {'id': _n(), 'box_id': m12, 'kind': 'note', 'body': 'しゃぶ葉で友だちとごはん。\n・野菜をたくさん\n・デザートまで食べた', 'labels': [], 'created_at': '2026-12-14T19:00:00Z', 'ok_at': None},
+    {'id': _n(), 'box_id': m11, 'kind': 'note', 'body': '研修の帰りに本屋に寄った。', 'labels': [], 'created_at': '2026-11-28T18:00:00Z', 'ok_at': None},
+    {'id': _n(), 'box_id': pb, 'kind': 'note', 'body': '【Daily News】Auditors face new rules\nRegulators announced that auditors will need to document their assessment of internal controls more carefully. The accrual of liabilities was also discussed.\n\nCompanies have until next year to comply.', 'labels': [], 'created_at': '2026-12-10T08:00:00Z', 'ok_at': None},
+    {'id': _n(), 'box_id': wb, 'kind': 'row', 'labels': ['word'], 'body': 'accrual\n発生（主義）、未払い計上\nThe accrual of liabilities was also discussed.\nAuditors face new rules', 'created_at': '2026-12-10T08:10:00Z', 'ok_at': None},
+    {'id': _n(), 'box_id': wb, 'kind': 'row', 'labels': ['word'], 'body': 'comply\n従う、応じる\n\n', 'created_at': '2026-12-11T08:10:00Z', 'ok_at': '2026-12-12T00:00:00Z'},
+    {'id': _n(), 'box_id': bk, 'kind': 'trans', 'labels': [], 'body': '■ 残したいこと\n①リスクから考える\n②証拠は十分かつ適切に', 'created_at': '2026-12-02T00:00:00Z', 'ok_at': None},
+  ],
+  'kv': {'books': {bk: {'author': '（例）', 'start': '2026-12-01', 'end': ''}}},
+  'kakera': [],
+}
 json.dump(T, open(os.path.join(ROOT, 'demo-yuri.json'), 'w', encoding='utf-8'), ensure_ascii=False)
 print('demo-yuri.json', os.path.getsize(os.path.join(ROOT, 'demo-yuri.json')) // 1024, 'KB')
