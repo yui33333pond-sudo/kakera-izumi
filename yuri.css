@@ -533,3 +533,5 @@ div.wcount { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .rdt { font-style: normal; color: #8ff0dc; }
 .rdbar { display: flex; justify-content: center; margin: 22px 0 10px; }
 .rdbar .b { min-width: 60%; padding: 12px; }
+.rbar { display: inline-block; width: 64px; height: 6px; margin-left: 8px; border: 1px solid rgba(200,139,255,.5); border-radius: 3px; overflow: hidden; vertical-align: middle; flex: 0 0 auto; }
+.rbar i { display: block; height: 100%; background: #c88bff; }
