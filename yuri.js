@@ -1,7 +1,7 @@
 // 유리：監査の基準を「場面・疑問・地図」から引く。わかったところが灯る
 // 起動を軽くするため、このファイルと api.js / data.js だけで動く（大きなライブラリは読まない）
-import { auth } from './api.js?v=33';
-import { live, demoStore } from './data.js?v=33';
+import { auth } from './api.js?v=35';
+import { live, demoStore } from './data.js?v=35';
 
 const demo = new URLSearchParams(location.search).has('demo');
 let D = live;
@@ -14,7 +14,7 @@ let HOME = null, RB = {}, ON = {}, SEL = null;
 
 const rgb = (hex) => { const h = (hex || '#8a8aa3').replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(','); };
 const col = (rb) => rgb(RB[rb]?.color);
-const lab = (l, rb) => (rb === 'kaiji' || (rb === 'gakko' && /^\d/.test(l)) ? art(l) : /^\d/.test(l) ? `第${l}項` : /^F?A/.test(l) ? `${l}項` : l);
+const lab = (l, rb) => (rb === 'kaiji' || rb === 'zei' || (rb === 'gakko' && /^\d/.test(l)) ? art(l) : /^\d/.test(l) ? `第${l}項` : /^F?A/.test(l) ? `${l}項` : l);
 const art = (l) => String(l).replace(/^(\d+)((?:の\d+)*)(-\d+)?$/, '第$1条$2$3');
 const md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '');
 const ymd = (d) => (d ? `${+d.slice(0, 4)}年${+d.slice(5, 7)}月${+d.slice(8, 10)}日` : '');
@@ -32,7 +32,7 @@ async function loadHome() {
 // ---------- 道順 ----------
 async function route() {
   const [, a, b, c, d] = (location.hash.slice(1) || '/').split('/');
-  ON = {};
+  ON = {}; app.oninput = null;
   try {
     if (!a) await hub();
     else if (a === 'w') await home();
@@ -237,6 +237,27 @@ async function work() {
 }
 // 学びの付箋で、この作業（または科目）につないだもの
 const lmFor = (it) => (LM || []).filter((c) => c.labels.includes('w:' + it.id) || (it.acct !== 'all' && c.labels.includes('a:' + it.acct) && !c.labels.some((l) => l.startsWith('w:') && l !== 'w:' + it.id)));
+// 今期の変更点（data/work.json の changes。期限を過ぎたら出ない）
+const chgFor = (pred) => (WK.changes || []).filter((c) => (!c.until || new Date().toISOString().slice(0, 10) <= c.until) && pred(c));
+const chgHtml = (c) => `<div class="chg"><b class="wtag">今期の変更点</b><h3>${esc(c.title)}</h3><ul>${c.body.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${c.refs?.length ? refChips(c.refs) : ''}${c.note ? `<small class="mute">${esc(c.note)}</small>` : ''}</div>`;
+// 調書チェック（年度ごとにこの端末へ記録）
+const FY = () => { const d = new Date(); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; };
+const CK = JSON.parse(localStorage.getItem('yuri-chk') || '{}');
+const ckHtml = (it) => it.checks?.length ? `<h2>調書を作るときのチェック <span class="mute">${FY()}年度</span></h2><div class="cks">${it.checks.map((x, j) => { const k = `${FY()}:${it.id}:${j}`; return `<button class="ck${CK[k] ? ' on' : ''}" data-a="ck" data-k="${k}"><i>${CK[k] ? '✓' : ''}</i><span>${esc(x)}</span></button>`; }).join('')}</div>` : '';
+const ckOn = () => { ON.ck = (el) => { const k = el.dataset.k; CK[k] = !CK[k]; if (!CK[k]) delete CK[k]; localStorage.setItem('yuri-chk', JSON.stringify(CK)); el.classList.toggle('on'); el.querySelector('i').textContent = CK[k] ? '✓' : ''; }; };
+// 付箋の文から、つなぐ作業の候補を探す（作業名・説明・変更点のことば）
+const suggestItems = (text) => {
+  const t = text.replace(/\s/g, ''); if (t.length < 2) return [];
+  const sc = new Map(), add = (id, n) => sc.set(id, (sc.get(id) || 0) + n);
+  for (const c of WK.changes || []) if (c.keys.some((k) => t.includes(k))) c.items.forEach((id, i) => add(id, 10 - i));
+  const words = [...new Set(t.match(/[\u30A0-\u30FF\u4E00-\u9FFFー]{2,}/g) || [])].filter((w) => w.length >= 2);
+  for (const it of WK.items) {
+    const hay = it.name + it.what;
+    for (const w of words) if (hay.includes(w)) add(it.id, w.length >= 4 ? 3 : 1);
+    if (t.includes(it.name)) add(it.id, 8);
+  }
+  return [...sc].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id]) => WK.items.find((x) => x.id === id));
+};
 const lmHtml = (c) => `<a class="lm${c.labels.includes('warn') ? ' warn' : ''}" href="#/b/${c.box_id}">${c.labels.includes('warn') ? '<b class="wtag">⚠ ちゅうい</b>' : ''}${prose(c.body)}<small>${esc(c.box?.title || '')}${c.box?.start ? '・' + esc(c.box.start.replace(/-/g, '/')) : ''}</small></a>`;
 const nm = (arr, k) => (arr.find((x) => x[0] === k) || [])[1] || '';
 const wl = (id) => WL[id] || {};
@@ -248,7 +269,7 @@ const itemRow = (it, sub) => {
   return `<a class="wi${w.ok ? ' ok' : ''}" href="#/i/${it.id}" style="--c:${LC[it.lens]}"><span class="wln">${nm(WK.lens, it.lens)}</span><span class="wn">${esc(it.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${lmFor(it).some((c) => c.labels.includes('warn')) ? '<span class="wwarn">⚠</span>' : ''}${nCount(it.id) ? `<span class="nc">✎${nCount(it.id)}</span>` : ''}${vw(w.n)}<span class="ck">${w.ok ? '✓' : '○'}</span></a>`;
 };
 const refName = (r) => (r.rb === 'kanki' ? `監基報${r.code}` : r.rb === 'jsox' ? `J-SOX ${r.code}` : r.rb === 'gakko' ? (r.code === '会計基準' ? '学校法人会計基準' : r.code === '助成法' ? '私立学校振興助成法' : /^(実務指針|研究報告|委員会報告|問答集|実務問答集)/.test(r.code) ? `JICPA ${r.code.replace('(非営利)', '（非営利法人委員会）')}` : r.code) : r.rb === 'hosho' && /^\d/.test(r.code) ? `保証業務実務指針${r.code}` : r.code);
-const refLab = (r) => `${refName(r)} ${r.rb === 'kaiji' || (r.rb === 'gakko' && /^\d/.test(r.l)) ? art(r.l) : r.rb === 'kanki' || r.rb === 'hosho' ? lab(r.l) : r.l}`;
+const refLab = (r) => `${refName(r)} ${r.rb === 'kaiji' || r.rb === 'zei' || (r.rb === 'gakko' && /^\d/.test(r.l)) ? art(r.l) : r.rb === 'kanki' || r.rb === 'hosho' ? lab(r.l) : r.l}`;
 const sidOf = (r) => HOME.standards.find((x) => x.rulebook === r.rb && x.code === r.code)?.id;
 
 // Claude に相談：中身をまとめてコピー → Claude で貼る（アプリからは AI を呼ばない）
@@ -321,8 +342,9 @@ async function acctPage(k) {
     return;
   }
   const ys = WK.items.filter((x) => x.acct === k), lms = (LM || []).filter((c) => c.labels.includes('a:' + k)).sort((a, b) => b.labels.includes('warn') - a.labels.includes('warn'));
-  app.innerHTML = `${top(`<a class="up" href="#/a">科目で見る</a> › ${esc(nm(WK.accts, k))}`)}<div class="wrap narrow"><h1 class="h1">${esc(nm(WK.accts, k))}</h1>${lms.length ? `<h2>研修・本から</h2>${lms.map(lmHtml).join('')}` : ''}${legend()}
+  app.innerHTML = `${top(`<a class="up" href="#/a">科目で見る</a> › ${esc(nm(WK.accts, k))}`)}<div class="wrap narrow"><h1 class="h1">${esc(nm(WK.accts, k))}</h1>${chgFor((c) => c.items.some((id) => WK.items.find((x) => x.id === id)?.acct === k)).map(chgHtml).join('')}${lms.length ? `<h2>研修・本から</h2>${lms.map(lmHtml).join('')}` : ''}${legend()}
     ${WK.stages.map(([s, n], i) => { const zs = ys.filter((y) => y.stage === s); return zs.length ? `<h3 class="wg"><b>${i + 1}</b> ${n}</h3>${zs.map((z) => itemRow(z)).join('')}` : ''; }).join('')}</div>`;
+  trefOn();
 }
 
 async function itemPage(id, again) {
@@ -335,17 +357,19 @@ async function itemPage(id, again) {
   const flow = WK.items.filter((x) => x.acct === it.acct && x.id !== id && it.acct !== 'all');
   app.innerHTML = `${top(`<a class="up" href="#/t/${it.stage}">${nm(WK.stages, it.stage)}</a> › <a class="up" href="#/a/${it.acct}">${nm(WK.accts, it.acct)}</a>`)}<div class="wrap narrow">
     <div class="ihd" style="--c:${LC[it.lens]}"><span class="wln">${nm(WK.lens, it.lens)}</span><h1>${esc(it.name)}</h1><p>${esc(it.what)}</p></div>
+    ${chgFor((c) => c.items.includes(it.id)).map(chgHtml).join('')}
     ${lmFor(it).filter((c) => c.labels.includes('warn')).map(lmHtml).join('')}
     <div class="ist"><button class="okb${w.ok ? ' on' : ''}" data-a="wok">${w.ok ? '✓ 確認した' : '○ 確認する'}</button><span>${vw(w.n)}<small>${w.n || 0}回目</small></span>${w.ok ? `<small class="mute">${md(w.ok)} 確認</small>` : ''}</div>
     ${it.go ? `<a class="wi" href="${it.go}" style="--c:${LC.d}"><span class="wn">会社の形を選んで、要る注記を全部見る</span><em>›</em></a>` : ''}
     ${it.refs.length ? `<h2>根拠</h2><div class="refs">${it.refs.map((r, j) => `<div class="ref" data-j="${j}" style="--c:${col(r.rb)}"><button class="rfh" data-a="ropen" data-j="${j}"><span class="st"></span><b>${esc(refLab(r))}</b><em>▸</em></button><div class="rfb" hidden></div></div>`).join('')}</div><p class="mute">確認すると、根拠の項にも色がつきます（基準のページで見えます）</p>` : ''}
+    ${ckHtml(it)}
     ${lmFor(it).filter((c) => !c.labels.includes('warn')).length ? `<h2>研修・本から</h2>${lmFor(it).filter((c) => !c.labels.includes('warn')).map(lmHtml).join('')}` : ''}
     <h2>自分のメモ <span class="mute">要約・現場の気づき・Q&A</span></h2><div class="notes" data-key="${id}"></div>
     <div class="askc"><button class="b" data-a="askc">Claude に相談（中身をコピー）</button><a class="lnk" href="https://claude.ai/new" target="_blank" rel="noopener" id="openc" hidden>Claude を開く ↗</a><small class="mute" id="askmsg"></small></div>
     <div class="pn">${prev ? `<a href="#/i/${prev.id}">‹ ${esc(prev.name)}</a>` : '<span></span>'}${next ? `<a href="#/i/${next.id}">${esc(next.name)} ›</a>` : ''}</div>
     ${flow.length ? `<h2>${esc(nm(WK.accts, it.acct))}の流れ</h2>${flow.map((x) => itemRow(x, nm(WK.stages, x.stage))).join('')}` : ''}
   </div>`;
-  drawNotes($('.notes')); noteActions();
+  drawNotes($('.notes')); noteActions(); trefOn(); ckOn();
   let BS = [];
   ON.askc = () => copyAsk(askText(`${it.name}（${nm(WK.stages, it.stage)}・${nm(WK.accts, it.acct)}・${nm(WK.lens, it.lens)}）`, [it.what], BS, [...(NT[id] || []), ...lmFor(it).map((c) => ({ b: `（研修メモ：${c.box?.title || ''}）${c.body}` }))]));
   // 根拠の項を探して、確定済みなら印
@@ -590,7 +614,7 @@ async function scene(id) {
 
 // ---------- ほかの棚（日記・英語・読書）：前のユリと同じデータ ----------
 let SH = null;
-const shelfApi = async () => SH || (SH = await import('./shelf.js?v=33').then((m) => m.shelf(demo)));
+const shelfApi = async () => SH || (SH = await import('./shelf.js?v=35').then((m) => m.shelf(demo)));
 const NUM = /^\s*([①-⑳]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）])\s*(.*)$/, BUL = /^\s*(?:[・•●]|[-－*]\s)\s*(.*)$/;
 function prose(body) {   // 改行・「・」・「①」・「■」をそのまま見やすく
   const out = []; let list = null;
@@ -627,7 +651,7 @@ const autoGrow = () => document.querySelectorAll('textarea.grow').forEach((ta) =
 
 // 日記：上で書いて、下に月ごとに並ぶ
 async function diaryPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=33');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=35');
   const list = await S.diary();
   const months = [...new Set(list.map((c) => localDay(c.created_at).slice(0, 7)))];
   app.innerHTML = `${top('日記')}<div class="wrap narrow shelfp" style="--c:255,79,168">
@@ -666,7 +690,7 @@ const bookForm = (b = {}, today = '') => `<form class="ed bookf"><div class="kd"
   <div class="edf">${b.id ? '<button type="button" class="lnk bare warnc" data-a="bdel">この箱を消す</button>' : ''}<span class="grow1"></span>${b.id ? '<button type="button" class="b" data-a="bcancel">やめる</button>' : ''}<button class="b y">${b.id ? '直す' : '足す'}</button></div></form>`;
 const bookMeta = (f) => ({ author: String(f.get('author') || '').trim(), start: f.get('start') || '', end: f.get('end') || '', kind: f.get('kind') || '' });
 async function learn() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=33');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=35');
   const list = await S.books();
   const years = [...new Set(list.map((b) => (b.start || '').slice(0, 4) || '日付なし'))];
   app.innerHTML = `${top('学び')}<div class="wrap narrow shelfp" style="--c:56,224,195">
@@ -690,6 +714,7 @@ const linkChips = (labels = []) => {
 const stickyForm = (c = { body: '', labels: [] }) => {
   const L = c.labels || [], acc = new Set(L.filter((l) => l.startsWith('a:')).map((l) => l.slice(2))), wid = (L.find((l) => l.startsWith('w:')) || '').slice(2);
   return `<form class="sform" data-id="${c.id || ''}"><textarea name="b" class="grow" rows="2" placeholder="付箋に書く（・や①で箇条書き）">${esc(c.body)}</textarea>
+    <div class="sug" hidden></div>
     <div class="lk"><small class="mute">仕事とつなぐ（あとで調書を作るときに出ます）</small>
       <div class="achips">${WK.accts.filter(([k]) => k !== 'all').map(([k, n]) => `<button type="button" class="ach${acc.has(k) ? ' on' : ''}" data-a="sacc" data-k="${k}">${n}</button>`).join('')}</div>
       <select name="w">${witemOpts(acc, wid)}</select>
@@ -721,6 +746,22 @@ async function bookPage(id) {
   const refresh = () => { LM = null; bookPage(id); };
   ON.sacc = (el) => { el.classList.toggle('on'); const f = el.closest('form'), acc = new Set([...f.querySelectorAll('.ach.on')].map((x) => x.dataset.k)); f.w.innerHTML = witemOpts(acc, f.w.value); };
   ON.swarn = (el) => el.classList.toggle('on');
+  // 書いた文から作業の候補を出す。押すと 科目・作業・⚠ちゅうい をまとめてつなぐ
+  const sugDraw = (f) => {
+    const box = f.querySelector('.sug'), xs = suggestItems(f.b.value).filter((x) => x.id !== f.w.value);
+    box.hidden = !xs.length;
+    box.innerHTML = xs.length ? `<small>つなぐ候補（押すと⚠ちゅういでつながる）</small>${xs.map((x) => `<button type="button" class="sgc" data-a="sug" data-id="${x.id}">${esc(x.name)}</button>`).join('')}` : '';
+  };
+  app.oninput = (e) => { const f = e.target.closest?.('.sform'); if (f && e.target.name === 'b') sugDraw(f); };
+  document.querySelectorAll('.sform').forEach(sugDraw);
+  ON.sug = (el) => {
+    const f = el.closest('form'), it = WK.items.find((x) => x.id === el.dataset.id);
+    if (it.acct !== 'all') f.querySelector(`.ach[data-k="${it.acct}"]`)?.classList.add('on');
+    const acc = new Set([...f.querySelectorAll('.ach.on')].map((x) => x.dataset.k));
+    f.w.innerHTML = witemOpts(acc, it.id); f.w.value = it.id;
+    f.querySelector('.warnb').classList.add('on');
+    sugDraw(f);
+  };
   ON.ssave = async (el) => {
     const f = el.closest('form'), body = f.b.value.trim();
     if (!body) { f.b.focus(); return; }
@@ -728,7 +769,7 @@ async function bookPage(id) {
     if (f.dataset.id) await S.editSticky(f.dataset.id, body, formLabels(f)); else await S.addSticky(id, body, formLabels(f));
     refresh();
   };
-  ON.sedit = (el) => { const a = el.closest('.stk'), c = cs.find((x) => x.id === a.dataset.id); a.outerHTML = `<div class="stk edit">${stickyForm(c)}</div>`; autoGrow(); };
+  ON.sedit = (el) => { const a = el.closest('.stk'), c = cs.find((x) => x.id === a.dataset.id); a.outerHTML = `<div class="stk edit">${stickyForm(c)}</div>`; autoGrow(); document.querySelectorAll('.sform').forEach(sugDraw); };
   ON.scancel = () => bookPage(id);
   ON.sdel = async (el) => { if (!confirm('この付箋をはがしますか？')) return; await S.dropCard(el.closest('form').dataset.id); refresh(); };
   ON.bedit = () => {
@@ -759,7 +800,7 @@ async function collectWords0(S, letters, list, box, say) {
   for (const k of letters) for (const w of toks(k.body)) df.set(w, (df.get(w) || 0) + 1);
   const lim = Math.max(2, Math.ceil(letters.length * 0.12));
   const have = new Set(list.map((w) => w.word.toLowerCase()));
-  const { lookup } = await import('./dict.js?v=33');
+  const { lookup } = await import('./dict.js?v=35');
   const BASIC = new Set((await fetch(BASIC_URL).then((r) => r.text()).catch(() => '')).split(/\s+/).slice(0, 2500));
   const add = [];
   for (const k of todo) {
@@ -838,7 +879,7 @@ async function wordBook(filter) {
   });
 }
 let SHH = (k) => ({ from: '', subject: '', rest: k.body });
-import('./shelf.js?v=33').then((m) => { SHH = m.head; }).catch(() => {});
+import('./shelf.js?v=35').then((m) => { SHH = m.head; }).catch(() => {});
 async function letterPage(id) {
   const S = await shelfApi();
   const [L, { box, list }] = await Promise.all([S.letter(id), S.words()]);
@@ -868,7 +909,7 @@ async function wordPop(word, sent, from, add) {   // 辞書（EJDict・CC0）を
   pop.innerHTML = `<div class="popin"><div class="wt"><b>${esc(word)}</b><span class="grow1"></span><button class="b" data-x>×</button></div><p class="mute">辞書を引いています…</p></div>`;
   document.body.append(pop);
   pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('[data-x]')) pop.remove(); });
-  const r = await import('./dict.js?v=33').then((m) => m.lookup(word)).catch(() => null);
+  const r = await import('./dict.js?v=35').then((m) => m.lookup(word)).catch(() => null);
   const base = r ? r.word : word.toLowerCase(), has = KNOWN.has(base);
   pop.querySelector('.popin').innerHTML = `<div class="wt"><b>${esc(base)}</b>${base !== word.toLowerCase() ? `<small class="mute">（${esc(word)}）</small>` : ''}<span class="grow1"></span><button class="b" data-x>×</button></div>
     ${r ? `<ol class="senses">${r.senses.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="mute">この辞書には載っていませんでした</p>'}

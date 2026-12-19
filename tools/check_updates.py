@@ -17,6 +17,9 @@ LAWS = [
     ('会社法施行規則', '会社法施行規則', '418M60000010012'), ('学校法人会計基準', '会計基準', '346M50000080018'),
     ('私立学校法', '私立学校法', '324AC0000000270'), ('私立学校振興助成法', '助成法', '350AC1000000061'),
     ('私立学校振興助成法施行規則', '助成法施行規則', '506M60000080029'),
+    ('防衛財源確保法（防衛特別法人税）', '防衛財源確保法', '505AC0000000069'),
+    # 条文は入れず、改正の施行・施行予定だけ見る（code なし。控えは data/sources.json の laws）
+    ('法人税法', None, '340AC0000000034'), ('地方法人税法', None, '426AC0000000011'), ('地方税法', None, '325AC0000000226'),
 ]
 J = 'https://jicpa.or.jp/specialized_field/publication/'
 # 一覧ページ: (key, 表示名, URL, 見る委員会（表の【】見出し）。None は全部のリンク)
@@ -27,7 +30,7 @@ PAGES = [
     ('mext_gakko', '文科省 学校法人会計基準等', 'https://www.mext.go.jp/a_menu/koutou/shinkou/1362110.htm', None),
 ]
 RB = {'財規': 'kaiji', '連結財規': 'kaiji', '計算規則': 'kaiji', '金商法': 'kaiji', '開示府令': 'kaiji', '会社法': 'kaiji', '会社法施行規則': 'kaiji',
-      '会計基準': 'gakko', '私立学校法': 'gakko', '助成法': 'gakko', '助成法施行規則': 'gakko'}
+      '会計基準': 'gakko', '私立学校法': 'gakko', '助成法': 'gakko', '助成法施行規則': 'gakko', '防衛財源確保法': 'zei', None: 'zei'}
 KEEP = re.compile(r'監査|品質管理|保証|レビュー|内部統制|学校|通知|Ｑ＆Ａ|Q＆A|Q&A|会計基準')
 
 def get(url):
@@ -73,7 +76,8 @@ def short(row):
     return (cells[3] if len(cells) >= 5 else row)[:80]
 
 def accept():
-    base = {'pages': {key: page_rows(url, secs) for key, name, url, secs in PAGES}}
+    base = {'pages': {key: page_rows(url, secs) for key, name, url, secs in PAGES},
+            'laws': {name: (law_state(law_id)[0] or {}).get('amendment_enforcement_date', '') for name, code, law_id in LAWS if not code}}
     json.dump(base, open(BASE, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
     print('控えを更新した', {k: len(v) for k, v in base['pages'].items()})
 
@@ -85,14 +89,14 @@ def collect(have, base_path=BASE):
     for name, code, law_id in LAWS:
         try:
             cur, up = law_state(law_id)
-            mine = (have.get(code) or '').split('@')[-1]
+            mine = (have.get(code) or '').split('@')[-1] if code else base.get('laws', {}).get(name, '')
             if cur and mine and cur['amendment_enforcement_date'] != mine:
                 d = cur['amendment_enforcement_date']
-                out.append({'rulebook': RB[code], 'code': code, 'source_file': f'{law_id}@{d}', 'pdf_url': f'https://laws.e-gov.go.jp/law/{law_id}', 'compare_url': f'https://laws.e-gov.go.jp/law/{law_id}',
+                out.append({'rulebook': RB[code], 'code': code or name, 'source_file': f'{law_id}@{d}', 'pdf_url': f'https://laws.e-gov.go.jp/law/{law_id}', 'compare_url': f'https://laws.e-gov.go.jp/law/{law_id}',
                             'published_on': d, 'effective_note': f"{d}施行の版が出ている（入っているのは{mine}施行）{('・' + cur['amendment_law_title']) if cur.get('amendment_law_title') else ''}"})
             for d, t in [x for x in up if x[0] and x[0] > today][:1]:  # いちばん近い施行予定だけ
                 if True:
-                    out.append({'rulebook': RB[code], 'code': code, 'source_file': f'{law_id}@{d}', 'pdf_url': f'https://laws.e-gov.go.jp/law/{law_id}', 'compare_url': f'https://laws.e-gov.go.jp/law/{law_id}',
+                    out.append({'rulebook': RB[code], 'code': code or name, 'source_file': f'{law_id}@{d}', 'pdf_url': f'https://laws.e-gov.go.jp/law/{law_id}', 'compare_url': f'https://laws.e-gov.go.jp/law/{law_id}',
                                 'published_on': None, 'effective_note': f'{d}施行予定{("（" + t + "）") if t else ""}'})
         except Exception as e:
             errors.append(f'{name}: {e}')

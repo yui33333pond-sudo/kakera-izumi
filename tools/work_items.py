@@ -28,6 +28,7 @@ def R(*xs):
         elif c.startswith('J'): out.append({'rb': 'jsox', 'code': c[1:], 'l': l})
         elif c in ('財規', '連結財規', '計算規則', '金商法', '開示府令', '会社法', '会社法施行規則'): out.append({'rb': 'kaiji', 'code': c, 'l': l})
         elif c.startswith('G'): out.append({'rb': 'gakko', 'code': c[1:], 'l': l})
+        elif c.startswith('Z'): out.append({'rb': 'zei', 'code': c[1:], 'l': l})
         else: out.append({'rb': 'kanki', 'code': c, 'l': l})
     return out
 
@@ -250,8 +251,31 @@ I2 = [
  ('plan', 'all', 'a', '期中レビューの計画（半期）', '年度の監査との関係、重要性の基準値（年度の値を基に）、企業と環境の理解', R('H期中レビュー1:12', 'H期中レビュー1:14', 'H期中レビュー1:15')),
  ('fin', 'all', 'a', '期中レビュー手続（質問・分析的手続）', '議事録の閲覧、経営者とのディスカッション、質問と分析的手続。疑義があれば追加の手続', R('H期中レビュー1:20', 'H期中レビュー1:21', 'H期中レビュー1:22', 'H期中レビュー1:24')),
  ('fin', 'all', 'a', '期中レビューの後発事象・継続企業・確認書', '後発事象、継続企業の前提、経営者からの書面による確認', R('H期中レビュー1:25', 'H期中レビュー1:27', 'H期中レビュー1:36')),
- ('close', 'all', 'a', '期中レビュー報告書', '結論を表明する（「適正に表示していないと信じさせる事項が認められなかった」）', R('H期中レビュー1:50', 'H期中レビュー1:52')),
+ ('close', 'all', 'a', '期中レビュー報告書', '結論を表明する（「適正に表示していないと信じさせる事項が認められなかった」）', R('H期中レビュー1:50', 'H期中レビュー1:52')), # ---------- 税率（あとから足した。番号を変えないよう最後に） ----------
+ ('fin', 'tax', 'a', '法定実効税率の算定', '繰延税金資産・負債に使う税率を決める。決算日までに国会で成立した税法の税率を使う（公布日ではない）。法人税・地方法人税・住民税・事業税に、付加税（防衛特別法人税など）も含めて、一時差異が解消する年度ごとに', R('Z防衛財源確保法:11', 'Z防衛財源確保法:13', 'Z防衛財源確保法:14')),
 ]
+
+# 調書を作るときに確かめること（作業の名前で引く）
+CHECKS = {
+ '法定実効税率の算定': ['決算日までに国会で成立した改正を全部反映したか（今期の変更点を見る）', '付加税（防衛特別法人税）を入れたか。基礎控除（年500万円）で影響がない会社か', '地方税（住民税・事業税）の税率は、その会社の事業所のある自治体の超過税率か', '一時差異が解消する年度ごとに税率が違うなら、年度別に分けたか', '前期の税率と変わった理由を説明できるか（税率差異の注記につながる）'],
+ '法人税等の計算・税金調書': ['申告書・納付書と照合したか', '今期から始まった税（防衛特別法人税など）を計算に入れたか', '税率差異の分析で、説明できない差が残っていないか'],
+ '繰延税金資産の回収可能性': ['使った税率は「法定実効税率の算定」と同じか'],
+ '税効果会計の注記': ['税率変更があれば、その内容と影響額を注記したか', '法定実効税率と税負担率の差異の内訳に、税率変更の影響が出ているか'],
+}
+
+# 今期の変更点（作業ページのいちばん上に出す。until を過ぎたら出ない。毎年の税制改正の成立後に足す）
+CHANGES = [
+ {'key': 'boei', 'title': '防衛特別法人税（2026年4月1日以後に開始する事業年度から）',
+  'body': ['法人税額（基準法人税額）から年500万円を引いた額に4%の付加税。令和8年4月1日以後に開始する事業年度から（防衛財源確保法11条・13条・14条）。2025年3月31日公布の改正（令和7年法律第13号）で作られた。',
+           '税効果：3月決算なら2026年3月期の決算から、2027年3月期以降に解消する一時差異は、防衛特別法人税を含めた法定実効税率で計算する（決算日までに成立済みのため）。',
+           '基礎控除が年500万円あるので、法人税額が小さい会社は影響が小さい（ない）ことがある。会社ごとに確かめる。',
+           '税金調書（未払法人税等・中間納付）と税率差異の注記にも反映。申告・納付は2027年3月期から。'],
+  'items': ['法定実効税率の算定', '法人税等の計算・税金調書', '繰延税金資産の回収可能性', '税効果会計の注記'],
+  'keys': ['防衛特別法人税', '防衛特別', '付加税', '実効税率', '税率'], 'until': '2028-06-30',
+  'refs': R('Z防衛財源確保法:11', 'Z防衛財源確保法:13', 'Z防衛財源確保法:14'),
+  'note': '税効果に使う税率のルール（決算日までに国会で成立した税法）は ASBJ の適用指針。原文はまだアプリに入っていない'},
+]
+
 
 def main():
     items = []
@@ -259,13 +283,16 @@ def main():
         st, ac, le, name, what, refs = x[:6]
         ac = REMAP.get(n, ac)
         assert ac in {a[0] for a in ACCTS}, (n, ac)
-        items.append({'id': f'w{n:03d}', 'stage': st, 'acct': ac, 'lens': le, 'name': name, 'what': what, 'refs': refs, **({'go': x[6]} if len(x) > 6 else {})})
-    out = {'stages': STAGES, 'accts': [a[:2] for a in ACCTS], 'agroups': AGROUPS, 'agroup': {a[0]: a[2] for a in ACCTS}, 'lens': LENS, 'items': items}
+        items.append({'id': f'w{n:03d}', 'stage': st, 'acct': ac, 'lens': le, 'name': name, 'what': what, 'refs': refs, **({'go': x[6]} if len(x) > 6 else {}), **({'checks': CHECKS[name]} if name in CHECKS else {})})
+    byname = {i['name']: i['id'] for i in items}
+    assert all(k in byname for k in CHECKS), [k for k in CHECKS if k not in byname]
+    changes = [dict(c, items=[byname[x] for x in c['items']]) for c in CHANGES]
+    out = {'changes': changes, 'stages': STAGES, 'accts': [a[:2] for a in ACCTS], 'agroups': AGROUPS, 'agroup': {a[0]: a[2] for a in ACCTS}, 'lens': LENS, 'items': items}
     if '--nocheck' not in sys.argv:
         sys.path.insert(0, os.path.join(ROOT, 'tools'))
         from sb import SB
         s = SB(); miss = []; cache = {}
-        for it in items:
+        for it in items + [{'name': c['title'], 'refs': c['refs']} for c in CHANGES]:
             for r in it['refs']:
                 k = (r['rb'], r['code'])
                 if k not in cache:
