@@ -1,5 +1,5 @@
 // ほかの棚（日記・英語・読書）の読み書き。前のユリと同じ表（nodes / cards / kv / kakera）をそのまま使う
-import { q, enc } from './api.js?v=23';
+import { q, enc } from './api.js?v=24';
 
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const atOf = (date) => { const t = new Date(); return new Date(`${date}T${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}:00`).toISOString(); };
@@ -65,7 +65,7 @@ function api(db, demoT) {
       const meta = (await kvGet('books')) || {}, sort = `003.${m.start || '9999'}`;
       if (id) await patch('nodes', id, { title, sort });
       else id = (await addNode({ shelf: 'hon', key: `hon/${crypto.randomUUID().slice(0, 8)}`, parent_key: 'hon', title, sort, is_box: true })).id;
-      meta[id] = { author: m.author || '', start: m.start || '', end: m.end || '' };
+      meta[id] = { author: m.author || '', start: m.start || '', end: m.end || '', kind: m.kind || '' };
       await kvSet('books', meta);
       return id;
     },
@@ -79,6 +79,26 @@ function api(db, demoT) {
       for (const c of await cardsIn([id], 'trans')) await drop('cards', c.id);
       await drop('nodes', id);
     },
+
+    // ---- 学びの付箋（1箱に何枚でも）。labels に仕事とのつながり（a:科目 / w:作業 / warn） ----
+    async stickyNotes(boxId) { return sortNew(await cardsIn([boxId], 'note')); },
+    async addSticky(boxId, body, labels) { return addCard({ box_id: boxId, kind: 'note', body, labels }); },
+    async editSticky(id, body, labels) { await patch('cards', id, { body, labels, embedding: null, updated_at: new Date().toISOString() }); },
+    async linked() {   // 仕事につないだ付箋（箱の名前つき）
+      const [ns, meta] = await Promise.all([nodes('hon'), kvGet('books')]);
+      if (!ns.length) return [];
+      const cs = await cardsIn(ns.map((n) => n.id), 'note');
+      const bn = new Map(ns.map((n) => [n.id, { title: n.title, ...((meta || {})[n.id] || {}) }]));
+      return cs.filter((c) => (c.labels || []).some((l) => /^(a|w):/.test(l))).map((c) => ({ ...c, box: bn.get(c.box_id) }));
+    },
+    async addWords(box, ws) {   // まとめて足す
+      if (!ws.length) return;
+      if (!box) box = (await byKey('eigo', 'eigo/単語帳')) || await addNode({ shelf: 'eigo', key: 'eigo/単語帳', parent_key: 'eigo', title: '単語帳', sort: '004.2', is_box: true });
+      const rows = ws.map((w) => ({ box_id: box.id, kind: 'row', seq: 0, labels: ['word'], tags: [], body: [w.word, w.mean || '', w.sent || '', w.from || ''].join('\n') }));
+      if (demoT) { for (const r of rows) demoT.cards.push({ id: crypto.randomUUID(), created_at: new Date().toISOString(), ok_at: null, ...r }); return; }
+      for (let i = 0; i < rows.length; i += 200) await q('cards', '', { method: 'POST', body: rows.slice(i, i + 200), prefer: 'return=minimal' });
+    },
+    kvGet, kvSet,
 
     // ---- 雑メモ（前のユリの「付箋」） ----
     async memos() { return demoT ? sortNew(demoT.stickies || []) : db.sel('stickies', 'select=id,body,created_at&order=created_at.desc&limit=200'); },

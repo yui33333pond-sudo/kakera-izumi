@@ -1,7 +1,7 @@
 // 유리：監査の基準を「場面・疑問・地図」から引く。わかったところが灯る
 // 起動を軽くするため、このファイルと api.js / data.js だけで動く（大きなライブラリは読まない）
-import { auth } from './api.js?v=23';
-import { live, demoStore } from './data.js?v=23';
+import { auth } from './api.js?v=24';
+import { live, demoStore } from './data.js?v=24';
 
 const demo = new URLSearchParams(location.search).has('demo');
 let D = live;
@@ -49,7 +49,7 @@ async function route() {
     else if (a === 'set') await settings();
     else if (a === 'd') await diaryPage();
     else if (a === 'b') await (b ? bookPage(b) : booksPage());
-    else if (a === 'e') await (b === 'l' ? letterPage(c) : englishPage());
+    else if (a === 'e') await (b === 'l' ? letterPage(c) : b === 'w' ? wordBook() : englishPage());
     else await hub();
   } catch (e) {
     if (e.auth) return gate();
@@ -60,30 +60,44 @@ async function route() {
     app.innerHTML = `<div class="wrap"><p class="err">${esc(e.message)}</p><a class="lnk" href="#/">ホームへ</a></div>`;
   }
 }
-const UP = { t: ['#/w', '仕事'], a: ['#/w', '仕事'], i: ['#/w', '仕事'], p: ['#/w', '仕事'], n: ['#/w', '仕事'], k: ['#/p', 'トピック'], s: ['#/w', '仕事'], q: ['#/w', '仕事'], m: ['#/w', '仕事'], b: ['#/l', '学び＆雑メモ'] };
+const UP = { t: ['#/w', '仕事'], a: ['#/w', '仕事'], i: ['#/w', '仕事'], p: ['#/w', '仕事'], n: ['#/w', '仕事'], k: ['#/p', 'トピック'], s: ['#/w', '仕事'], q: ['#/w', '仕事'], m: ['#/w', '仕事'], b: ['#/l', '学び'] };
 const top = (title = '') => { const u = UP[(location.hash.split('/')[1] || '')]; return `<header class="bar"><a href="#/" class="logo" lang="ko">유리</a><span class="ttl">${u ? `<a class="up" href="${u[0]}">${u[1]}</a> › ` : ''}${title}</span><a href="#/set" class="ic" title="設定">⋯</a></header>`; };
 const dot = (rb, manual) => `<i class="sq${manual ? ' dash' : ''}" style="--c:${manual ? '138,138,163' : col(rb)}"></i>`;
 
 // ---------- 入口：仕事・日記・学び＆雑メモ・英語 ----------
 // ユリは「頭に入れるもの」だけ。日記・レシピ・Todo など暮らしのものは HOME（Artifacts）へ
-const DOORS = [['w', '仕事', '場面・基準・疑問', '79,168,255'], ['l', '学び＆雑メモ', '研修・読書・メモ', '255,122,89'], ['e', '英語', '英字新聞・単語帳', '41,227,255']];
 async function hub() {
-  app.innerHTML = `${top()}<div class="wrap narrow"><div class="doors">${DOORS.map(([k, n, sub, c]) => `<a class="door" href="#/${k}" style="--c:${c}"><b>${n}</b><span>${sub}</span></a>`).join('')}</div>
-    <p class="old"><a class="lnk" href="old.html">しまったもの（前のユリ）</a></p></div>`;
-}
-async function learn() {
   const S = await shelfApi();
-  const [books, memos] = await Promise.all([S.books(), S.memos()]);
-  app.innerHTML = `${top('学び＆雑メモ')}<div class="wrap narrow shelfp" style="--c:255,122,89">
-    <section><h2>雑メモ</h2><form class="ed" id="mnew"><textarea class="grow" name="body" rows="2" placeholder="思いついたこと、あとで調べたいこと"></textarea><div class="edf"><span class="grow1"></span><button class="b y">残す</button></div></form>
-      <div class="memos">${memos.map((m) => `<article class="dent"><div class="dh"><b>${md(localDay(m.created_at))}</b><button class="lnk bare warnc" data-a="mdel" data-id="${m.id}">消す</button></div>${prose(m.body)}</article>`).join('') || '<p class="mute">まだありません</p>'}</div></section>
-    <section><h2>研修・読書 <a class="add" href="#/b">開く ›</a></h2><div class="books">${books.slice(0, 6).map((b) => `<a class="bk${b.end ? ' done' : ''}" href="#/b/${b.id}"><b>${esc(b.title)}</b>${b.author ? `<span>${esc(b.author)}</span>` : ''}</a>`).join('') || '<a class="bk" href="#/b"><b>＋ 本を足す</b></a>'}</div></section>
+  const [wkr, wlr, wr, br] = await Promise.allSettled([fetch('data/work.json').then((r) => r.json()), D.workLog(), S.words(), S.books()]);
+  const wk = wkr.value, wlg = wlr.value || {}, words = wr.value?.list || [], books = br.value || [];
+  const ok = wk ? wk.items.filter((i) => wlg[i.id]?.ok).length : 0, tot = wk?.items.length || 0;
+  const yet = words.filter((w) => !w.ok_at).length;
+  const lastId = Object.entries(wlg).filter(([, v]) => v.last).sort((a, b) => b[1].last.localeCompare(a[1].last))[0]?.[0];
+  const lastIt = wk?.items.find((i) => i.id === lastId);
+  const now = new Date(), dd = `${'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ')[now.getMonth()]} ${now.getDate()} · ${'SUN MON TUE WED THU FRI SAT'.split(' ')[now.getDay()]}`;
+  const IC = {
+    w: '<path d="M4 7h16v12H4z"/><path d="M9 7V5h6v2"/><path d="M4 12h16"/>',
+    l: '<path d="M4 5h7v14H4zM13 5h7v14h-7z"/>',
+    e: '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/>',
+  };
+  const tile = (h, c, ic, name, foot) => `<a class="htile" href="${h}" style="--c:${c}"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="rgb(${c})" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">${ic}</svg><span><b>${name}</b>${foot}</span></a>`;
+  const sq = (n, max = 5) => `<span class="sqs">${Array.from({ length: Math.min(n, max) }, () => '<i></i>').join('')}${n > max ? `<em>+${n - max}</em>` : ''}</span>`;
+  app.innerHTML = `<div class="hub">
+    <div class="hh"><span class="hlogo" lang="ko">유리</span><span class="hd">${dd}</span><a href="#/set" class="ic" title="設定">⋯</a></div>
+    <div class="hstat">
+      <a href="#/t" class="hs" style="--c:58,184,255"><b>${ok}<small>/${tot}</small></b><span>○ 確認</span></a>
+      <a href="#/e/w" class="hs" style="--c:200,139,255"><b>${yet}<small>語</small></b><span>□ まだの単語</span></a>
+      <a href="#/l" class="hs" style="--c:56,224,195"><b>${books.length}<small>箱</small></b><span>▢ 学び</span></a>
+    </div>
+    ${lastIt ? `<a class="hcont" href="#/i/${lastIt.id}"><span>つづき</span><b>${esc(lastIt.name)}</b><em>›</em></a>` : ''}
+    <div class="htiles">
+      ${tile('#/w', '58,184,255', IC.w, '仕事', `<small>${bar(ok, tot)}</small>`)}
+      ${tile('#/l', '56,224,195', IC.l, '学び', `<small>${books.length ? esc(books[0].title) : '研修・本'}</small>`)}
+      ${tile('#/e', '200,139,255', IC.e, '英語', `<small>${sq(Math.min(yet, 99), 6)}</small>`)}
+    </div>
+    <p class="old"><a class="lnk" href="old.html">しまったもの（前のユリ）</a></p>
   </div>`;
-  autoGrow();
-  $('#mnew').addEventListener('submit', async (e) => { e.preventDefault(); const body = String(new FormData(e.target).get('body')).trim(); if (!body) return; await S.addMemo(body); learn(); });
-  ON.mdel = async (el) => { if (!confirm('このメモを消します。')) return; await S.dropMemo(el.dataset.id); learn(); };
 }
-
 // ---------- 仕事 ----------
 
 // 開示：会社の形を選ぶ → 有報（連結・単体）と会社法（個別・連結注記表）で要る注記が全部出る。条文はその場で開く
@@ -117,7 +131,7 @@ async function kaiji() {
         return `<div class="krow"><div class="kh"><b>${esc(t.name)}</b><span>${esc(t.what)}</span></div>
           <div class="krefs">${mine.map(refHtml).join('')}</div>${notes.length ? `<ul class="komit">${[...new Set(notes)].map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
           <details class="kmore"><summary>ほかの法令・会計基準</summary><div class="krefs">${others.map(refHtml).join('')}</div>${t.std ? `<p class="kstd">${esc(t.std)}</p>` : ''}</details>
-          <button class="kmemo" data-a="kmemo" data-key="k:${t.key}">✎ メモ${nCount('k:' + t.key) ? ' ' + nCount('k:' + t.key) : ''}</button><div class="notes" data-key="k:${t.key}" hidden></div>
+          <button class="kmemo ask" data-a="kask" data-key="${t.key}">Claude に相談</button><button class="kmemo" data-a="kmemo" data-key="k:${t.key}">✎ メモ${nCount('k:' + t.key) ? ' ' + nCount('k:' + t.key) : ''}</button><div class="notes" data-key="k:${t.key}" hidden></div>
           <div class="korig" hidden></div></div>`;
       }).join('')}`;
     }).join('');
@@ -130,6 +144,12 @@ async function kaiji() {
     ${docs.map((d, i) => `<section class="kdoc" data-i="${i}"${i ? ' hidden' : ''}>${d.note ? `<p class="knote">${esc(d.note)}</p>` : ''}${rowsOf(d)}</section>`).join('')}
   </div>`;
   noteActions((box) => { const b = box.previousElementSibling, n = nCount(box.dataset.key); if (b?.classList.contains('kmemo')) b.textContent = '✎ メモ' + (n ? ' ' + n : ''); });
+  ON.kask = (el) => {
+    const t = KJ.topics.find((x) => x.key === el.dataset.key);
+    const t0 = askText(`開示の注記：${t.name}`, [t.what, `根拠：${t.refs.map((r) => r.law + ' ' + art(r.label)).join('、')}`, t.std ? `会計基準：${t.std}` : ''].filter(Boolean), [], NT['k:' + t.key]);
+    const done = (c) => { if (c) el.textContent = 'コピーしました'; if (!el.nextElementSibling?.classList.contains('openc')) el.insertAdjacentHTML('afterend', '<a class="lnk openc" href="https://claude.ai/new" target="_blank" rel="noopener">Claude を開く ↗</a>'); };
+    copyOr(t0, done);
+  };
   ON.kmemo = (el) => { const box = el.nextElementSibling; box.hidden = !box.hidden; if (!box.hidden) drawNotes(box, nCount(el.dataset.key) ? undefined : 'new'); };
   ON.prof = (el) => { P[el.dataset.k] = !P[el.dataset.k]; localStorage.setItem('yuri-kaiji', JSON.stringify(P)); kaiji(); };
   ON.ktab = (el) => { document.querySelectorAll('.ktab').forEach((b) => b.classList.toggle('on', b === el)); document.querySelectorAll('.kdoc').forEach((x) => (x.hidden = x.dataset.i !== el.dataset.i)); };
@@ -193,14 +213,18 @@ function noteActions(after) {
 }
 
 // ---------- 仕事：時期 × 科目。作業ごとに根拠（監基報など）。見た回数と確認を記録 ----------
-let WK = null, WL = null;
+let WK = null, WL = null, LM = null;
 const LC = { a: '58,184,255', i: '200,139,255', d: '255,79,163' };
 const OKC = '56,224,195';
 async function work() {
   WK ||= await fetch('data/work.json').then((r) => r.json());
   WL ||= (await D.workLog()) || {};
   await loadNotes();
+  LM ||= await shelfApi().then((S) => S.linked()).catch(() => []);
 }
+// 学びの付箋で、この作業（または科目）につないだもの
+const lmFor = (it) => (LM || []).filter((c) => c.labels.includes('w:' + it.id) || (it.acct !== 'all' && c.labels.includes('a:' + it.acct) && !c.labels.some((l) => l.startsWith('w:') && l !== 'w:' + it.id)));
+const lmHtml = (c) => `<a class="lm${c.labels.includes('warn') ? ' warn' : ''}" href="#/b/${c.box_id}">${c.labels.includes('warn') ? '<b class="wtag">⚠ ちゅうい</b>' : ''}${prose(c.body)}<small>${esc(c.box?.title || '')}${c.box?.start ? '・' + esc(c.box.start.replace(/-/g, '/')) : ''}</small></a>`;
 const nm = (arr, k) => (arr.find((x) => x[0] === k) || [])[1] || '';
 const wl = (id) => WL[id] || {};
 const saveWL = () => D.saveWorkLog(WL).catch(() => {});
@@ -208,12 +232,25 @@ const vw = (n = 0) => `<span class="vw" title="見た回数">${[0, 1, 2, 3, 4].m
 const bar = (a, b) => `<span class="lb"><i style="width:${b ? Math.round((a / b) * 100) : 0}%"></i></span><span class="u">${a}/${b}</span>`;
 const itemRow = (it, sub) => {
   const w = wl(it.id);
-  return `<a class="wi${w.ok ? ' ok' : ''}" href="#/i/${it.id}" style="--c:${LC[it.lens]}"><span class="wln">${nm(WK.lens, it.lens)}</span><span class="wn">${esc(it.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${nCount(it.id) ? `<span class="nc">✎${nCount(it.id)}</span>` : ''}${vw(w.n)}<span class="ck">${w.ok ? '✓' : '○'}</span></a>`;
+  return `<a class="wi${w.ok ? ' ok' : ''}" href="#/i/${it.id}" style="--c:${LC[it.lens]}"><span class="wln">${nm(WK.lens, it.lens)}</span><span class="wn">${esc(it.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${lmFor(it).some((c) => c.labels.includes('warn')) ? '<span class="wwarn">⚠</span>' : ''}${nCount(it.id) ? `<span class="nc">✎${nCount(it.id)}</span>` : ''}${vw(w.n)}<span class="ck">${w.ok ? '✓' : '○'}</span></a>`;
 };
 const refName = (r) => (r.rb === 'kanki' ? `監基報${r.code}` : r.rb === 'jsox' ? `J-SOX ${r.code}` : r.code);
 const refLab = (r) => `${refName(r)} ${r.rb === 'kaiji' ? art(r.l) : r.rb === 'kanki' ? lab(r.l) : r.l}`;
 const sidOf = (r) => HOME.standards.find((x) => x.rulebook === r.rb && x.code === r.code)?.id;
 
+// Claude に相談：中身をまとめてコピー → Claude で貼る（アプリからは AI を呼ばない）
+const askText = (title, lines, bodies, notes) => [
+  '監査の勉強をしています。次のテーマについて壁打ちに付き合ってください（会社の機密は書きません）。', '',
+  `【テーマ】${title}`, ...lines, '',
+  ...(bodies.length ? ['【根拠の原文】', ...bodies, ''] : []),
+  ...((notes || []).length ? ['【今の自分のメモ】', ...notes.map((n) => (n.q ? `Q. ${n.q}\n${n.b}` : n.b)), ''] : []),
+  '【聞きたいこと】', '（ここに書く）', '',
+  '話が終わったら、ユリのメモに貼れるように「要約」「気づき」「Q&A」の形で短くまとめてください。根拠の項番号・条番号も書いてください。'].join('\n');
+function copyOr(t, ok) {   // コピーできない端末では、全選択された箱を出す
+  const fb = () => { document.querySelector('.cpbox')?.remove(); document.body.insertAdjacentHTML('beforeend', `<div class="cpbox"><p>長押し（⌘C）でコピーしてください</p><textarea readonly>${esc(t)}</textarea><button class="b" onclick="this.parentNode.remove()">閉じる</button></div>`); const a = document.querySelector('.cpbox textarea'); a.focus(); a.select(); ok(false); };
+  try { navigator.clipboard.writeText(t).then(() => ok(true), fb); } catch { fb(); }
+}
+function copyAsk(t) { copyOr(t, (c) => { $('#askmsg').textContent = c ? 'コピーしました。Claude に貼ってください' : ''; $('#openc').hidden = false; }); }
 async function home() {
   await loadHome(); await work();
   const d = HOME;
@@ -267,8 +304,8 @@ async function acctPage(k) {
     }).join('')}</div></div>`;
     return;
   }
-  const ys = WK.items.filter((x) => x.acct === k);
-  app.innerHTML = `${top(`<a class="up" href="#/a">科目で見る</a> › ${esc(nm(WK.accts, k))}`)}<div class="wrap narrow"><h1 class="h1">${esc(nm(WK.accts, k))}</h1>${legend()}
+  const ys = WK.items.filter((x) => x.acct === k), lms = (LM || []).filter((c) => c.labels.includes('a:' + k)).sort((a, b) => b.labels.includes('warn') - a.labels.includes('warn'));
+  app.innerHTML = `${top(`<a class="up" href="#/a">科目で見る</a> › ${esc(nm(WK.accts, k))}`)}<div class="wrap narrow"><h1 class="h1">${esc(nm(WK.accts, k))}</h1>${lms.length ? `<h2>研修・本から</h2>${lms.map(lmHtml).join('')}` : ''}${legend()}
     ${WK.stages.map(([s, n], i) => { const zs = ys.filter((y) => y.stage === s); return zs.length ? `<h3 class="wg"><b>${i + 1}</b> ${n}</h3>${zs.map((z) => itemRow(z)).join('')}` : ''; }).join('')}</div>`;
 }
 
@@ -282,18 +319,24 @@ async function itemPage(id, again) {
   const flow = WK.items.filter((x) => x.acct === it.acct && x.id !== id && it.acct !== 'all');
   app.innerHTML = `${top(`<a class="up" href="#/t/${it.stage}">${nm(WK.stages, it.stage)}</a> › <a class="up" href="#/a/${it.acct}">${nm(WK.accts, it.acct)}</a>`)}<div class="wrap narrow">
     <div class="ihd" style="--c:${LC[it.lens]}"><span class="wln">${nm(WK.lens, it.lens)}</span><h1>${esc(it.name)}</h1><p>${esc(it.what)}</p></div>
+    ${lmFor(it).filter((c) => c.labels.includes('warn')).map(lmHtml).join('')}
     <div class="ist"><button class="okb${w.ok ? ' on' : ''}" data-a="wok">${w.ok ? '✓ 確認した' : '○ 確認する'}</button><span>${vw(w.n)}<small>${w.n || 0}回目</small></span>${w.ok ? `<small class="mute">${md(w.ok)} 確認</small>` : ''}</div>
     ${it.go ? `<a class="wi" href="${it.go}" style="--c:${LC.d}"><span class="wn">会社の形を選んで、要る注記を全部見る</span><em>›</em></a>` : ''}
     ${it.refs.length ? `<h2>根拠</h2><div class="refs">${it.refs.map((r, j) => `<div class="ref" data-j="${j}" style="--c:${col(r.rb)}"><button class="rfh" data-a="ropen" data-j="${j}"><span class="st"></span><b>${esc(refLab(r))}</b><em>▸</em></button><div class="rfb" hidden></div></div>`).join('')}</div><p class="mute">確認すると、根拠の項にも色がつきます（基準のページで見えます）</p>` : ''}
+    ${lmFor(it).filter((c) => !c.labels.includes('warn')).length ? `<h2>研修・本から</h2>${lmFor(it).filter((c) => !c.labels.includes('warn')).map(lmHtml).join('')}` : ''}
     <h2>自分のメモ <span class="mute">要約・現場の気づき・Q&A</span></h2><div class="notes" data-key="${id}"></div>
+    <div class="askc"><button class="b" data-a="askc">Claude に相談（中身をコピー）</button><a class="lnk" href="https://claude.ai/new" target="_blank" rel="noopener" id="openc" hidden>Claude を開く ↗</a><small class="mute" id="askmsg"></small></div>
     <div class="pn">${prev ? `<a href="#/i/${prev.id}">‹ ${esc(prev.name)}</a>` : '<span></span>'}${next ? `<a href="#/i/${next.id}">${esc(next.name)} ›</a>` : ''}</div>
     ${flow.length ? `<h2>${esc(nm(WK.accts, it.acct))}の流れ</h2>${flow.map((x) => itemRow(x, nm(WK.stages, x.stage))).join('')}` : ''}
   </div>`;
   drawNotes($('.notes')); noteActions();
+  let BS = [];
+  ON.askc = () => copyAsk(askText(`${it.name}（${nm(WK.stages, it.stage)}・${nm(WK.accts, it.acct)}・${nm(WK.lens, it.lens)}）`, [it.what], BS, [...(NT[id] || []), ...lmFor(it).map((c) => ({ b: `（研修メモ：${c.box?.title || ''}）${c.body}` }))]));
   // 根拠の項を探して、確定済みなら印
   const ps = await Promise.all(it.refs.map(async (r) => { const sid = sidOf(r); return sid ? D.findPara(sid, r.l).then((p) => p && { ...p, sid }) : null; }));
   const states = new Map((await D.paraState(ps.filter(Boolean).map((p) => p.id))).map((x) => [x.paragraph_id, x.state]));
   ps.forEach((p, j) => { const el = document.querySelector(`.ref[data-j="${j}"]`); if (el && p && states.get(p.id) === 'done') el.classList.add('done'); });
+  Promise.all(ps.slice(0, 8).map((p, j) => (p ? D.para(p.id).then((x) => `■ ${refLab(it.refs[j])}\n${x.body}`) : `■ ${refLab(it.refs[j])}`))).then((bs) => { BS = bs; });
   ON.ropen = async (el) => {
     const j = +el.dataset.j, box = el.parentNode.querySelector('.rfb'), p = ps[j];
     if (!box.hidden) { box.hidden = true; el.querySelector('em').textContent = '▸'; return; }
@@ -464,7 +507,7 @@ async function scene(id) {
 
 // ---------- ほかの棚（日記・英語・読書）：前のユリと同じデータ ----------
 let SH = null;
-const shelfApi = async () => SH || (SH = await import('./shelf.js?v=23').then((m) => m.shelf(demo)));
+const shelfApi = async () => SH || (SH = await import('./shelf.js?v=24').then((m) => m.shelf(demo)));
 const NUM = /^\s*([①-⑳]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）])\s*(.*)$/, BUL = /^\s*(?:[・•●]|[-－*]\s)\s*(.*)$/;
 function prose(body) {   // 改行・「・」・「①」・「■」をそのまま見やすく
   const out = []; let list = null;
@@ -501,7 +544,7 @@ const autoGrow = () => document.querySelectorAll('textarea.grow').forEach((ta) =
 
 // 日記：上で書いて、下に月ごとに並ぶ
 async function diaryPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=23');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=24');
   const list = await S.diary();
   const months = [...new Set(list.map((c) => localDay(c.created_at).slice(0, 7)))];
   app.innerHTML = `${top('日記')}<div class="wrap narrow shelfp" style="--c:255,79,168">
@@ -533,82 +576,180 @@ async function diaryPage() {
 }
 
 // 読書：題名・著者・読み始め・読み終わり。中身は自由に
-const bookDates = (b) => (b.start ? `${b.start.replace(/-/g, '/')} 〜 ${b.end ? b.end.replace(/-/g, '/') : '読書中'}` : b.end ? `〜 ${b.end.replace(/-/g, '/')}` : '');
-const bookForm = (b = {}, today = '') => `<form class="ed bookf"><input name="title" placeholder="題名" required value="${esc(b.title || '')}" autocomplete="off"><input name="author" placeholder="著者" value="${esc(b.author || '')}" autocomplete="off">
-  <div class="two2"><label>読み始め<input type="date" name="start" value="${esc(b.id ? b.start || '' : today)}"></label><label>読み終わり<input type="date" name="end" value="${esc(b.end || '')}"></label></div>
-  <div class="edf">${b.id ? '<button type="button" class="lnk bare warnc" data-a="bdel">この本を消す</button>' : ''}<span class="grow1"></span>${b.id ? '<button type="button" class="b" data-a="bcancel">やめる</button>' : ''}<button class="b y">${b.id ? '直す' : '足す'}</button></div></form>`;
-const bookMeta = (f) => ({ author: String(f.get('author') || '').trim(), start: f.get('start') || '', end: f.get('end') || '' });
-async function booksPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=23');
+const bookDates = (b) => { const f = (d) => d.replace(/-/g, '/'); return b.start ? (b.end && b.end !== b.start ? `${f(b.start)} 〜 ${f(b.end)}` : f(b.start)) : b.end ? f(b.end) : ''; };
+const bookForm = (b = {}, today = '') => `<form class="ed bookf"><div class="kd"><label><input type="radio" name="kind" value=""${b.kind === 'book' ? '' : ' checked'}>研修</label><label><input type="radio" name="kind" value="book"${b.kind === 'book' ? ' checked' : ''}>本</label></div>
+  <input name="title" placeholder="研修名・本のタイトル" required value="${esc(b.title || '')}" autocomplete="off"><input name="author" placeholder="講師・著者" value="${esc(b.author || '')}" autocomplete="off">
+  <div class="two2"><label>日付（始め）<input type="date" name="start" value="${esc(b.id ? b.start || '' : today)}"></label><label>終わり（期間なら）<input type="date" name="end" value="${esc(b.end || '')}"></label></div>
+  <div class="edf">${b.id ? '<button type="button" class="lnk bare warnc" data-a="bdel">この箱を消す</button>' : ''}<span class="grow1"></span>${b.id ? '<button type="button" class="b" data-a="bcancel">やめる</button>' : ''}<button class="b y">${b.id ? '直す' : '足す'}</button></div></form>`;
+const bookMeta = (f) => ({ author: String(f.get('author') || '').trim(), start: f.get('start') || '', end: f.get('end') || '', kind: f.get('kind') || '' });
+async function learn() {
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=24');
   const list = await S.books();
   const years = [...new Set(list.map((b) => (b.start || '').slice(0, 4) || '日付なし'))];
-  app.innerHTML = `${top('研修・読書')}<div class="wrap narrow shelfp" style="--c:255,122,89">
-    <details class="addb"><summary>＋ 本を足す</summary>${bookForm({}, today())}</details>
+  app.innerHTML = `${top('学び')}<div class="wrap narrow shelfp" style="--c:56,224,195">
+    <details class="addb"><summary>＋ 箱を作る（研修・本）</summary>${bookForm({}, today())}</details>
     ${years.map((y) => `<section><h2>${y}</h2><div class="books">${list.filter((b) => ((b.start || '').slice(0, 4) || '日付なし') === y).map((b) =>
-      `<a class="bk${b.end ? ' done' : ''}" href="#/b/${b.id}"><b>${esc(b.title)}</b>${b.author ? `<span>${esc(b.author)}</span>` : ''}<small>${esc(bookDates(b))}${b.end ? '・読了' : ''}</small></a>`).join('')}</div></section>`).join('') || '<p class="mute">まだ本がありません。「＋ 本を足す」から1冊ずつ</p>'}
+      `<a class="bk" href="#/b/${b.id}"><span class="bkk">${b.kind === 'book' ? '本' : '研修'}</span><b>${esc(b.title)}</b>${b.author ? `<span>${esc(b.author)}</span>` : ''}<small>${esc(bookDates(b))}</small></a>`).join('')}</div></section>`).join('') || '<p class="mute">まだ箱がありません。「＋ 箱を作る」から</p>'}
   </div>`;
   $('.bookf').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = new FormData(e.target);
     const id = await S.saveBook(null, String(f.get('title')).trim(), bookMeta(f)); location.hash = `#/b/${id}`;
   });
 }
+async function booksPage() { location.hash = '#/l'; }
+
+// 付箋：仕事とのつながり（科目・作業・ちゅうい）
+const linkChips = (labels = []) => {
+  const a = labels.filter((l) => l.startsWith('a:')).map((l) => nm(WK.accts, l.slice(2)));
+  const w = labels.filter((l) => l.startsWith('w:')).map((l) => WK.items.find((x) => x.id === l.slice(2))?.name).filter(Boolean);
+  return [...(labels.includes('warn') ? ['<span class="lkc warn">⚠ ちゅうい</span>'] : []), ...a.map((x) => `<span class="lkc">${esc(x)}</span>`), ...w.map((x) => `<span class="lkc w">${esc(x)}</span>`)].join('');
+};
+const stickyForm = (c = { body: '', labels: [] }) => {
+  const L = c.labels || [], acc = new Set(L.filter((l) => l.startsWith('a:')).map((l) => l.slice(2))), wid = (L.find((l) => l.startsWith('w:')) || '').slice(2);
+  return `<form class="sform" data-id="${c.id || ''}"><textarea name="b" class="grow" rows="2" placeholder="付箋に書く（・や①で箇条書き）">${esc(c.body)}</textarea>
+    <div class="lk"><small class="mute">仕事とつなぐ（あとで調書を作るときに出ます）</small>
+      <div class="achips">${WK.accts.filter(([k]) => k !== 'all').map(([k, n]) => `<button type="button" class="ach${acc.has(k) ? ' on' : ''}" data-a="sacc" data-k="${k}">${n}</button>`).join('')}</div>
+      <select name="w">${witemOpts(acc, wid)}</select>
+      <button type="button" class="warnb${L.includes('warn') ? ' on' : ''}" data-a="swarn">⚠ ちゅうい</button></div>
+    <div class="btns"><button class="b y" data-a="ssave">${c.id ? '直す' : '貼る'}</button>${c.id ? '<button type="button" class="b ghost" data-a="scancel">やめる</button><button type="button" class="b ghost" data-a="sdel">消す</button>' : ''}</div></form>`;
+};
+const witemOpts = (acc, wid) => `<option value="">作業も選ぶ（なくてよい）</option>${WK.items.filter((x) => !acc.size || acc.has(x.acct) || x.id === wid).map((x) => `<option value="${x.id}"${x.id === wid ? ' selected' : ''}>${esc(nm(WK.stages, x.stage))}｜${esc(x.name)}</option>`).join('')}`;
+const formLabels = (f) => {
+  const acc = [...f.querySelectorAll('.ach.on')].map((b) => 'a:' + b.dataset.k), w = f.w.value;
+  const it = w && WK.items.find((x) => x.id === w);
+  if (it && it.acct !== 'all' && !acc.includes('a:' + it.acct)) acc.push('a:' + it.acct);
+  return [...acc, ...(w ? ['w:' + w] : []), ...(f.querySelector('.warnb.on') ? ['warn'] : [])];
+};
+
 async function bookPage(id) {
   const S = await shelfApi();
-  const b = await S.book(id);
-  if (!b) { location.hash = '#/b'; return; }
-  app.innerHTML = `${top('研修・読書')}<div class="wrap narrow shelfp" style="--c:255,122,89">
-    <div id="bhead"><h1 class="h1">${esc(b.title)}</h1><p class="bmeta">${b.author ? `<span>${esc(b.author)}</span>` : ''}<span>${esc(bookDates(b))}</span>${b.end ? '<span class="tag">読了</span>' : ''}<button class="lnk bare" data-a="bedit">直す</button></p></div>
-    <div class="ed"><div class="edh"><span class="mute">中身（自由に。書くとそのまま残ります）</span>${fmt}</div><textarea class="grow" id="btext" rows="8" placeholder="学んだこと、残したい一文、思ったこと">${esc(b.text)}</textarea><div class="edf"><span class="mute" id="bsaved"></span></div></div>
-    <p><a class="lnk" href="#/b">‹ 本の一覧</a></p></div>`;
-  fmtOn(); autoGrow();
-  let timer = null;
-  const save = async () => { clearTimeout(timer); await S.saveBookText(b, $('#btext').value); $('#bsaved').textContent = 'しまいました'; };
-  $('#btext').addEventListener('input', () => { $('#bsaved').textContent = ''; clearTimeout(timer); timer = setTimeout(save, 1200); });
-  $('#btext').addEventListener('change', save);
+  await work();
+  const [b, cs] = await Promise.all([S.book(id), S.stickyNotes(id)]);
+  if (!b) { location.hash = '#/l'; return; }
+  const card = (c) => `<article class="stk${(c.labels || []).includes('warn') ? ' warn' : ''}" data-id="${c.id}">${prose(c.body)}<div class="stf"><span class="lks">${linkChips(c.labels)}</span><small>${md(localDay(c.created_at))}</small><button class="lnk bare" data-a="sedit">直す</button></div></article>`;
+  app.innerHTML = `${top(esc(b.title))}<div class="wrap narrow shelfp" style="--c:56,224,195">
+    <div id="bhead"><p class="mute">${b.kind === 'book' ? '本' : '研修'}</p><h1 class="h1">${esc(b.title)}</h1><p class="bmeta">${b.author ? `<span>${esc(b.author)}</span>` : ''}<span>${esc(bookDates(b))}</span><button class="lnk bare" data-a="bedit">直す</button></p></div>
+    <div id="snew">${stickyForm()}</div>
+    <h2>付箋 <span class="mute">${cs.length}枚</span></h2>
+    <div class="stks">${cs.map(card).join('') || '<p class="mute">まだありません。上から1枚ずつ貼っていけます</p>'}</div>
+    ${b.text ? `<details class="kids"><summary>▸ 前に書いたまとめ</summary>${prose(b.text)}</details>` : ''}
+    <p><a class="lnk" href="#/l">‹ 学び</a></p></div>`;
+  autoGrow();
+  const refresh = () => { LM = null; bookPage(id); };
+  ON.sacc = (el) => { el.classList.toggle('on'); const f = el.closest('form'), acc = new Set([...f.querySelectorAll('.ach.on')].map((x) => x.dataset.k)); f.w.innerHTML = witemOpts(acc, f.w.value); };
+  ON.swarn = (el) => el.classList.toggle('on');
+  ON.ssave = async (el) => {
+    const f = el.closest('form'), body = f.b.value.trim();
+    if (!body) { f.b.focus(); return; }
+    el.disabled = true;
+    if (f.dataset.id) await S.editSticky(f.dataset.id, body, formLabels(f)); else await S.addSticky(id, body, formLabels(f));
+    refresh();
+  };
+  ON.sedit = (el) => { const a = el.closest('.stk'), c = cs.find((x) => x.id === a.dataset.id); a.outerHTML = `<div class="stk edit">${stickyForm(c)}</div>`; autoGrow(); };
+  ON.scancel = () => bookPage(id);
+  ON.sdel = async (el) => { if (!confirm('この付箋をはがしますか？')) return; await S.dropCard(el.closest('form').dataset.id); refresh(); };
   ON.bedit = () => {
     $('#bhead').innerHTML = bookForm(b);
     $('#bhead form').addEventListener('submit', async (e) => { e.preventDefault(); const f = new FormData(e.target); await S.saveBook(b.id, String(f.get('title')).trim(), bookMeta(f)); bookPage(id); });
   };
   ON.bcancel = () => bookPage(id);
-  ON.bdel = async () => { if (!confirm(`「${b.title}」と中身を消します。元に戻せません。`)) return; await S.dropBook(b.id); location.hash = '#/b'; };
+  ON.bdel = async () => { if (!confirm(`「${b.title}」と付箋を全部消します。元に戻せません。`)) return; for (const c of cs) await S.dropCard(c.id); await S.dropBook(b.id); location.hash = '#/l'; };
 }
 
 // 英語：今日の英単語、単語帳、英字新聞（記事の単語を押すと意味が出る）
 let KNOWN = new Set();
 const knownForm = (w) => { w = w.toLowerCase(); return KNOWN.has(w) || ['s', 'es', 'd', 'ed', 'ing'].some((e) => w.endsWith(e) && (KNOWN.has(w.slice(0, -e.length)) || KNOWN.has(w.slice(0, -e.length) + 'e'))) || (w.endsWith('ies') && KNOWN.has(w.slice(0, -3) + 'y')); };
 const wordCard = (w) => `<article class="wd${w.ok_at ? ' ok' : ''}" data-id="${w.id}"><div class="wt"><b>${esc(w.word)}</b><span class="grow1"></span><button class="lnk bare" data-a="wedit" data-id="${w.id}">直す</button><button class="chip${w.ok_at ? ' on' : ''}" data-a="wok" data-id="${w.id}">${w.ok_at ? '覚えた' : 'まだ'}</button></div>${w.mean ? `<p class="wm">${esc(w.mean)}</p>` : ''}${w.sent ? `<p class="ex">${esc(w.sent)}</p>` : ''}<small class="mute">${md(localDay(w.created_at))}${w.from ? '・' + esc(w.from) : ''}</small></article>`;
+// 英語：メルマガは月ごとの箱（ふだんは閉じたまま）。取り込んだら単語を単語帳へ
+const STOPW = new Set(`about above after again against almost along already also although always among another answer anyone anything around asked because become becomes became before begin being believe below better between beyond billion bring brought build built business called cannot certain change changed changes children china chinese city close come comes coming companies company could country countries course daily days different doing during early either english enough especially every everyone everything example family february first follow following found friday friends from future getting given giving going government great group groups happen happened having health heard help here high himself home house however human hundred important include including information instead international issue issues japan japanese january july june know known large later least leave level life little local long looking made major make makes making many march market maybe means meeting members might million minister money month months monday more most much music national need needs never news next night nothing november number october office often online only open order other others outside over part past people percent perhaps person place plan play point police policy political possible power president prime problem problems program public put question quite rather really reason recent recently report reported research right said same saturday saying says school second see seems seen september service several should show shown since small social some someone something sometimes started state states still story student students study sunday system take taken taking than thank thanks that their them themselves then there these they thing things think third this those though thought thousand three through thursday time times today together told tokyo took toward towards tuesday under united until used using very want wanted wants water week weeks well went were what when where whether which while white whole will with within without women word words work working world would write year years young your yourself them their there these those would could should which where while whose about after other being every never often since still under until upon whats doesn didn isn aren wasn weren haven hasn hadn won wouldn shouldn couldn mustn mightn`.split(/\s+/));
+const toks = (t) => [...new Set((String(t).match(/\b[A-Za-z][a-z]{4,}\b/g) || []).map((w) => w.toLowerCase()))];
+const sentenceAround = (t, w) => { const ss = String(t).replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/); return (ss.find((s) => s.toLowerCase().includes(w)) || '').slice(0, 220); };
+async function collectWords(S, letters, list, box, say) {
+  const done = new Set((await S.kvGet('eigo_scan')) || []);
+  const todo = letters.filter((k) => !done.has(k.id));
+  if (!todo.length) return 0;
+  say(`新しいメルマガ ${todo.length}通から単語を集めています…`);
+  const df = new Map();
+  for (const k of letters) for (const w of toks(k.body)) df.set(w, (df.get(w) || 0) + 1);
+  const lim = Math.max(2, Math.ceil(letters.length * 0.12));
+  const have = new Set(list.map((w) => w.word.toLowerCase()));
+  const { lookup } = await import('./dict.js?v=24');
+  const add = [];
+  for (const k of todo) {
+    const h = SHH(k), from = `${md(localDay(k.created_at))} ${h.subject}`.slice(0, 80);
+    const cand = toks(h.rest).filter((w) => !STOPW.has(w) && !have.has(w) && (df.get(w) || 0) <= lim).sort((a, b) => df.get(a) - df.get(b) || b.length - a.length);
+    let n = 0;
+    for (const w of cand) {
+      if (n >= 15) break;
+      const r = await lookup(w).catch(() => null);
+      if (!r || have.has(r.word) || STOPW.has(r.word)) { have.add(w); continue; }
+      have.add(w); have.add(r.word);
+      add.push({ word: r.word, mean: r.senses.slice(0, 2).join(' / ').slice(0, 80), sent: sentenceAround(h.rest, w), from });
+      n++;
+    }
+    done.add(k.id);
+  }
+  await S.addWords(box, add);
+  await S.kvSet('eigo_scan', [...done]);
+  return add.length;
+}
+
 async function englishPage() {
   const S = await shelfApi();
   const [{ box, list }, letters] = await Promise.all([S.words(), S.letters()]);
   KNOWN = new Set(list.map((w) => w.word.toLowerCase()));
-  const yet = list.filter((w) => !w.ok_at), pool = yet.length ? yet : list;
+  const yet = list.filter((w) => !w.ok_at), ok = list.length - yet.length;
   const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
-  const tw = pool.length ? pool[day % pool.length] : null;
+  const tw = yet.length ? yet[day % yet.length] : null;
+  const months = [...new Set(letters.map((k) => localDay(k.created_at).slice(0, 7)))];
+  app.innerHTML = `${top('英語')}<div class="wrap narrow shelfp" style="--c:200,139,255">
+    <a class="wcount" href="#/e/w"><span><b>${list.length}</b><small>全部</small></span><span class="ok"><b>${ok}</b><small>覚えた</small></span><span class="yet"><b>${yet.length}</b><small>まだ</small></span><em>単語帳 A–Z ›</em></a>
+    <p class="mute" id="wsay"></p>
+    <section class="today"><h2>今日の英単語</h2>${tw ? `<div class="tw"><b>${esc(tw.word)}</b><details><summary>意味を見る</summary>${tw.mean ? `<p class="wm">${esc(tw.mean)}</p>` : ''}${tw.sent ? `<p class="ex">${esc(tw.sent)}</p>` : ''}<button class="chip" data-a="wok" data-id="${tw.id}">覚えた</button></details></div>` : '<p class="mute">単語がたまると、ここに毎日1語ずつ出ます</p>'}</section>
+    <h2>英字新聞 <span class="mute">${letters.length}通</span></h2>
+    ${letters.length && Date.now() - new Date(letters[0].created_at) > 3 * 864e5 ? `<div class="warn">${md(localDay(letters[0].created_at))}から届いていません。Gmail の見張り番が止まっているかもしれません（Claude Code に「Gmail を見て」と頼んでください）</div>` : ''}
+    <div class="mboxes">${months.map((m) => { const xs = letters.filter((k) => localDay(k.created_at).startsWith(m)); return `<details class="mbox"><summary><b>${m.slice(0, 4)}年${+m.slice(5)}月</b><span class="sqs">${xs.slice(0, 10).map(() => '<i></i>').join('')}</span><small>${xs.length}通</small></summary>
+      ${xs.map((k) => { const h = SHH(k); return `<a class="lt" href="#/e/l/${k.id}"><small class="mute">${md(localDay(k.created_at))}${h.from ? '・' + esc(h.from) : ''}</small><b>${esc(h.subject)}</b></a>`; }).join('')}</details>`; }).join('') || '<p class="mute">まだ届いていません</p>'}</div>
+  </div>`;
+  ON.wok = async (el) => { await S.okWord(el.dataset.id, true); englishPage(); };
+  const n = await collectWords(S, letters, list, box, (t) => { const e = $('#wsay'); if (e) e.textContent = t; }).catch((e) => { const x = $('#wsay'); if (x) x.textContent = '単語を集められませんでした：' + e.message; return -1; });
+  if (n > 0 && location.hash.startsWith('#/e') && !location.hash.includes('/l')) { englishPage(); }
+  else if (n === 0) { const e = $('#wsay'); if (e) e.textContent = ''; }
+}
+
+async function wordBook(filter) {
+  const S = await shelfApi();
+  const { box, list } = await S.words();
+  filter ||= sessionStorage.getItem('yuri-wf') || 'yet';
+  sessionStorage.setItem('yuri-wf', filter);
   const ok = list.filter((w) => w.ok_at).length;
-  app.innerHTML = `${top('英語')}<div class="wrap shelfp" style="--c:41,227,255">
-    <section class="today"><h2>今日の英単語</h2>${tw ? `<div class="tw"><b>${esc(tw.word)}</b><details><summary>意味を見る</summary>${tw.mean ? `<p class="wm">${esc(tw.mean)}</p>` : ''}${tw.sent ? `<p class="ex">${esc(tw.sent)}</p>` : ''}<button class="chip${tw.ok_at ? ' on' : ''}" data-a="wok" data-id="${tw.id}">${tw.ok_at ? '覚えた' : '覚えたら押す'}</button></details></div>` : '<p class="mute">単語帳に単語を足すと、ここに毎日1語ずつ出ます</p>'}</section>
-    <section class="two">
-      <div><h2>英字新聞 <span class="mute">${letters.length}</span></h2>${letters.length && Date.now() - new Date(letters[0].created_at) > 3 * 864e5 ? `<div class="warn">${md(localDay(letters[0].created_at))}から届いていません。Gmail の見張り番が止まっているかもしれません（Claude Code に「Gmail を見て」と頼んでください）</div>` : ''}<div class="letters">${letters.map((k) => { const h = (k._h = SHH(k)); return `<a class="lt" href="#/e/l/${k.id}"><small class="mute">${md(localDay(k.created_at))}${h.from ? '・' + esc(h.from) : ''}</small><b>${esc(h.subject)}</b><span>${esc(h.rest.replace(/\s+/g, ' ').slice(0, 110))}</span></a>`; }).join('') || '<p class="mute">まだ届いていません</p>'}</div></div>
-      <div><h2>単語帳 <span class="mute">${list.length}語・覚えた ${ok}</span></h2>
-        <form class="ed wadd" id="wadd"><input name="word" placeholder="単語を足す（例：accrual）" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="b y">引いて足す</button></form>
-        <div class="words">${list.map(wordCard).join('') || '<p class="mute">まだありません。記事の単語を押しても足せます</p>'}</div></div>
-    </section></div>`;
-  ON.wok = async (el) => { const w = list.find((x) => x.id === el.dataset.id); await S.okWord(w.id, !w.ok_at); englishPage(); };
+  const shown = list.filter((w) => (filter === 'all' ? true : filter === 'ok' ? w.ok_at : !w.ok_at)).sort((a, b) => a.word.localeCompare(b.word));
+  const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  const by = (L) => shown.filter((w) => w.word[0]?.toUpperCase() === L);
+  app.innerHTML = `${top('<a class="up" href="#/e">英語</a> › 単語帳')}<div class="wrap narrow shelfp" style="--c:200,139,255">
+    <div class="wcount"><a data-a="wf" data-f="all" class="${filter === 'all' ? 'on' : ''}"><b>${list.length}</b><small>全部</small></a><a data-a="wf" data-f="ok" class="ok${filter === 'ok' ? ' on' : ''}"><b>${ok}</b><small>覚えた</small></a><a data-a="wf" data-f="yet" class="yet${filter === 'yet' ? ' on' : ''}"><b>${list.length - ok}</b><small>まだ</small></a></div>
+    <form class="ed wadd" id="wadd"><input name="word" placeholder="単語を足す（例：accrual）" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="b y">引いて足す</button></form>
+    <div class="az">${AZ.map((L) => (by(L).length ? `<a href="#az-${L}" data-a="azj" data-l="${L}">${L}</a>` : `<span>${L}</span>`)).join('')}</div>
+    ${AZ.map((L) => { const xs = by(L); return xs.length ? `<h3 class="wg" id="az-${L}"><b>${L}</b> <small>${xs.length}</small></h3><div class="words">${xs.map(wordCard).join('')}</div>` : ''; }).join('') || '<p class="mute">ありません</p>'}
+  </div>`;
+  ON.wf = (el) => wordBook(el.dataset.f);
+  ON.azj = (el) => document.getElementById('az-' + el.dataset.l)?.scrollIntoView({ block: 'start' });
+  ON.wok = async (el) => { const w = list.find((x) => x.id === el.dataset.id); await S.okWord(w.id, !w.ok_at); wordBook(filter); };
   ON.wedit = (el) => {
     const w = list.find((x) => x.id === el.dataset.id), art = el.closest('.wd');
     art.innerHTML = `<form class="ed"><b>${esc(w.word)}</b><input name="mean" value="${esc(w.mean)}" placeholder="意味"><textarea class="grow" name="sent" placeholder="例文">${esc(w.sent)}</textarea><div class="edf"><button type="button" class="lnk bare warnc" data-a="wdel" data-id="${w.id}">消す</button><span class="grow1"></span><button type="button" class="b" data-a="wcancel">やめる</button><button class="b y">直す</button></div></form>`;
     autoGrow();
-    art.querySelector('form').addEventListener('submit', async (e) => { e.preventDefault(); const f = new FormData(e.target); await S.editWord({ ...w, mean: String(f.get('mean')).trim(), sent: String(f.get('sent')).trim() }); englishPage(); });
+    art.querySelector('form').addEventListener('submit', async (e) => { e.preventDefault(); const f = new FormData(e.target); await S.editWord({ ...w, mean: String(f.get('mean')).trim(), sent: String(f.get('sent')).trim() }); wordBook(filter); });
   };
-  ON.wcancel = () => englishPage();
-  ON.wdel = async (el) => { if (!confirm('この単語を消します。')) return; await S.dropCard(el.dataset.id); englishPage(); };
+  ON.wcancel = () => wordBook(filter);
+  ON.wdel = async (el) => { if (!confirm('この単語を消します。')) return; await S.dropCard(el.dataset.id); wordBook(filter); };
   $('#wadd').addEventListener('submit', async (e) => {
     e.preventDefault(); const word = String(new FormData(e.target).get('word')).trim();
-    if (word) wordPop(word, '', '', async (w) => { await S.addWord(box, w); englishPage(); });
+    if (word) wordPop(word, '', '', async (w) => { await S.addWord(box, w); wordBook(filter); });
   });
 }
 let SHH = (k) => ({ from: '', subject: '', rest: k.body });
-import('./shelf.js?v=23').then((m) => { SHH = m.head; }).catch(() => {});
+import('./shelf.js?v=24').then((m) => { SHH = m.head; }).catch(() => {});
 async function letterPage(id) {
   const S = await shelfApi();
   const [L, { box, list }] = await Promise.all([S.letter(id), S.words()]);
@@ -638,7 +779,7 @@ async function wordPop(word, sent, from, add) {   // 辞書（EJDict・CC0）を
   pop.innerHTML = `<div class="popin"><div class="wt"><b>${esc(word)}</b><span class="grow1"></span><button class="b" data-x>×</button></div><p class="mute">辞書を引いています…</p></div>`;
   document.body.append(pop);
   pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('[data-x]')) pop.remove(); });
-  const r = await import('./dict.js?v=23').then((m) => m.lookup(word)).catch(() => null);
+  const r = await import('./dict.js?v=24').then((m) => m.lookup(word)).catch(() => null);
   const base = r ? r.word : word.toLowerCase(), has = KNOWN.has(base);
   pop.querySelector('.popin').innerHTML = `<div class="wt"><b>${esc(base)}</b>${base !== word.toLowerCase() ? `<small class="mute">（${esc(word)}）</small>` : ''}<span class="grow1"></span><button class="b" data-x>×</button></div>
     ${r ? `<ol class="senses">${r.senses.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="mute">この辞書には載っていませんでした</p>'}
@@ -753,16 +894,29 @@ function newQ(sceneId) {
 }
 
 // ---------- 設定 ----------
+const PJ = `あなたは日本の公認会計士（監査）の勉強相手です。
+・日本語で、簡潔に答える。結論を先に。
+・根拠は必ず示す（監査基準報告書は「監基報540第13項」、J-SOX は実施基準・報告書第1号の番号、開示は財規・連結財規・会社計算規則の条番号、会計基準は名称と項番号）。わからない・自信がないときはそう言う。
+・実務での落とし穴や、似ているものとの違い（財務諸表監査と内部統制監査、会計方針の変更と表示方法の変更など）を意識して答える。
+・私が考えを書いたら、正しいところと違うところを分けて返す。
+・最後に、私のノートアプリに貼れるように次の形でまとめる：
+【要約】1〜3行
+【気づき】箇条書き
+【Q&A】Q. 〜 / A. 〜
+・会社名や数字など機密は扱わない。`;
 async function settings() {
   await loadHome();
   app.innerHTML = `${top('設定')}<div class="wrap narrow">
     <h4 class="sub">ルールブックの色</h4>${HOME.rulebooks.map((r) => `<label class="crow"><input type="color" value="${esc(r.color)}" data-k="${r.key}">${esc(r.name)}</label>`).join('')}
+    <h4 class="sub">Claude のプロジェクト「ユリ」に入れる指示</h4><p class="mute">claude.ai でプロジェクトを作り、指示（カスタム指示）に貼ると、相談の答えがいつも同じ形で返ってきます。</p>
+    <button class="b" data-a="pjcopy">指示をコピー</button> <a class="lnk" href="https://claude.ai/projects" target="_blank" rel="noopener">プロジェクトを開く ↗</a>
     <h4 class="sub">ほか</h4><a class="lnk" href="old.html">しまったもの（前のユリ）</a>
     ${demo ? '' : `<h4 class="sub">パスワードを変える</h4><p class="mute">自分で決めたパスワードにします。スマホなど、ほかの端末で入るときに使います。</p>
     <form id="pwf" class="ed"><input type="password" name="a" placeholder="新しいパスワード（8文字以上）" autocomplete="new-password" minlength="8" required><input type="password" name="b" placeholder="もう一度" autocomplete="new-password" required><div class="edf"><span class="mute" id="pwmsg"></span><span class="grow1"></span><button class="b y">変える</button></div></form>
     <p><button class="b ghost" data-a="out">ログアウト</button></p>`}</div>`;
   document.querySelectorAll('input[type=color]').forEach((i) => i.addEventListener('change', async () => { await D.setColor(i.dataset.k, i.value); HOME = null; }));
   ON.out = () => { auth.signOut(); gate(); };
+  ON.pjcopy = (el) => copyOr(PJ, (c) => { if (c) el.textContent = 'コピーしました'; });
   $('#pwf')?.addEventListener('submit', async (e) => {
     e.preventDefault(); const f = new FormData(e.target), a = String(f.get('a')), b = String(f.get('b'));
     if (a !== b) return ($('#pwmsg').textContent = '2回が違います');
