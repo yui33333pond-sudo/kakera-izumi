@@ -26,7 +26,8 @@ def R(*xs):
         c, l = x.split(':', 1)
         if c.startswith('H'): out.append({'rb': 'hosho', 'code': c[1:], 'l': l})
         elif c.startswith('J'): out.append({'rb': 'jsox', 'code': c[1:], 'l': l})
-        elif c in ('財規', '連結財規', '計算規則'): out.append({'rb': 'kaiji', 'code': c, 'l': l})
+        elif c in ('財規', '連結財規', '計算規則', '金商法', '開示府令', '会社法', '会社法施行規則'): out.append({'rb': 'kaiji', 'code': c, 'l': l})
+        elif c.startswith('G'): out.append({'rb': 'gakko', 'code': c[1:], 'l': l})
         else: out.append({'rb': 'kanki', 'code': c, 'l': l})
     return out
 
@@ -269,7 +270,7 @@ def main():
                 k = (r['rb'], r['code'])
                 if k not in cache:
                     st = s._req('GET', f"/rest/v1/standards?select=id&is_current=eq.true&rulebook=eq.{r['rb']}&code=eq.{quote(r['code'])}")
-                    cache[k] = {p['label'] for p in s._req('GET', f"/rest/v1/paragraphs?select=label&standard_id=eq.{st[0]['id']}")} if st else set()
+                    cache[k] = {p['label'] for p in s.select('paragraphs', f"select=label&standard_id=eq.{st[0]['id']}")} if st else set()
                 if r['l'] not in cache[k]: miss.append((it['name'], r))
         for m in miss: print('ない:', m)
         if miss: sys.exit(1)

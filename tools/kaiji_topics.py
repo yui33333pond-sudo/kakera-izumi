@@ -63,6 +63,13 @@ OMIT = {
 }
 OMIT_RE = re.compile(r'連結財務諸表において[^。]*?(?:記載|注記)[^。]*?(?:省略|要しない)|連結財務諸表を作成している[^。]*?(?:省略|要しない|代えることができる)|重要性の乏しい[^。]*?省略')
 
+# 事象がないときの書き方（法令ではなく実務の扱い）。always=いつも書く／drop=なければ項目ごと書かない／gaitou=なくても「該当事項はありません」と書くのが実務
+ALWAYS = {'policy', 'scope', 'estimate', 'fi', 'tax', 'revenue', 'ss', 'eps', 'oci', 'cf', 'segment'}
+GAITOU = {'subseq', 'rpt'}
+NONE_NOTE = {'segment': '単一セグメントなら「単一セグメントのため記載を省略」と書く', 'estimate': '翌年度に重要な影響を及ぼすリスクがある項目がなければ書かないこともある', 'fi': '金融商品がほぼない会社でも、現預金・債権債務があれば書く'}
+# 学校法人会計基準40条の注記（号ごと）。学校法人の実務は、なくても「該当なし」と書くことが多い
+G_ALWAYS = {'1', '8'}
+
 def main():
     laws = {c: {p['label']: p for p in parse(os.path.join(ROOT, 'content', 'kaiji', f + '.json'))['paras']} for c, f in [('財規', 'zaiki'), ('連結財規', 'renketsu'), ('計算規則', 'keisan')]}
     # 特例財務諸表提出会社（財規127条2項）：計算規則の注記で代えられる財規の条
@@ -98,8 +105,16 @@ def main():
                     refs.append({'law': code, 'label': ml, 'caption': q['caption'].strip('（）'), 'omit': sorted({re.sub(r'\s+', '', m.group(0))[:120] for m in OMIT_RE.finditer(q['body'].replace('\n', ''))}), 'mid': True})
         for code, ml in EXTRA.get(key, []):
             q = laws[code][ml]; refs.append({'law': code, 'label': ml, 'caption': q['caption'].strip('（）'), 'omit': [], 'mid': True})
-        out.append({'key': key, 'name': name, 'group': G[g], 'what': what, 'k98': k98, 'std': std, 'refs': refs})
-    json.dump({'groups': G, 'omit98': OMIT, 'topics': out, 'laws': {c: {'version': v} for c, v in [('財規', '2026-08-07施行'), ('連結財規', '2026-08-07施行'), ('計算規則', '2025-03-31施行')]}},
+        out.append({'none': 'always' if key in ALWAYS else 'gaitou' if key in GAITOU else 'drop', **({'none_note': NONE_NOTE[key]} if key in NONE_NOTE else {}), 'key': key, 'name': name, 'group': G[g], 'what': what, 'k98': k98, 'std': std, 'refs': refs})
+    g = parse(os.path.join(ROOT, 'content', 'laws', 'gakkokaikei.json'))
+    g40 = next(p for p in g['paras'] if p['label'] == '40')
+    gakko = []
+    for ln in g40['body'].split('\n')[1:]:
+        m = re.match(r'\s*([一二三四五六七八九十]+)\s+(.+)$', ln)
+        if m:
+            from law_parse import kan2num
+            n = str(kan2num(m[1])); gakko.append({'no': n, 'name': m[2], 'none': 'always' if n in G_ALWAYS else 'gaitou'})
+    json.dump({'gakko': {'label': '40', 'version': g['version_label'], 'items': gakko}, 'groups': G, 'omit98': OMIT, 'topics': out, 'laws': {c: {'version': v} for c, v in [('財規', '2026-08-07施行'), ('連結財規', '2026-08-07施行'), ('計算規則', '2025-03-31施行')]}},
               open(os.path.join(ROOT, 'data', 'kaiji.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print('中間', sum(any(r.get('mid') and r['law'] == '連結財規' for r in t['refs']) for t in out), '/', sum(any(r['law'] == '連結財規' and not r.get('mid') for r in t['refs']) for t in out), '（連結）')
     print(len(out), '論点', sum(len(t['refs']) for t in out), '条', '特例', len(toku))

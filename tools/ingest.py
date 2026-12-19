@@ -79,7 +79,9 @@ def write(sb, rb, code, r, url, file, dpath, eff_from=None, sort=None):
         par = p.get('parent')
         if par and par in by_label: sb.update('paragraphs', f'id=eq.{got[p["seq"]]["id"]}', {'parent_id': by_label[par]})
     # 要約：なければ下書きを入れる。本文が変わった項で、確定していたものは「注意」
-    have = {s['paragraph_id']: s for s in sb.select('summaries', f'paragraph_id=in.({",".join(by_label.values())})&select=paragraph_id,state,edited')} if by_label else {}
+    ids = list(by_label.values()); have = {}
+    for i in range(0, len(ids), 150):
+        have.update({s['paragraph_id']: s for s in sb.select('summaries', f'paragraph_id=in.({",".join(ids[i:i + 150])})&select=paragraph_id,state,edited')})
     new_s = []
     for p in r['paras']:
         pid = got[p['seq']]['id']; text = draft['summaries'].get(p['label'])

@@ -480,3 +480,12 @@ div.wcount { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .qitem span { flex: 1; } .qitem small { display: block; font-size: 10.5px; color: var(--mu); }
 .qitem input { margin-top: 3px; accent-color: #38e0c3; }
 .wdoor b small { font-family: 'Space Grotesk', sans-serif; color: rgb(var(--c)); margin-right: 4px; }
+.kno { font-family: 'Space Grotesk', sans-serif; font-size: 11px; color: #ff9fcb; margin-right: 8px; letter-spacing: .04em; }
+.ntags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.ntag { font-style: normal; font-size: 10.5px; padding: 0 6px; border: 1px solid; border-radius: 3px; }
+.ntag.ok { border-color: rgba(56,224,195,.6); color: #8ff0dc; }
+.ntag.dr { border-color: rgba(58,184,255,.6); color: #9fdcff; }
+.ntag.ga { border-color: rgba(255,181,71,.7); color: #ffd08a; }
+.kh .ktag { margin-left: 0; }
+.kh .ntag { display: inline-block; margin-top: 5px; }
+.kh .kno { display: inline; font-size: 12px; }
