@@ -510,24 +510,18 @@ async function settings() {
   app.innerHTML = `${top('設定')}<div class="wrap narrow">
     <h4 class="sub">ルールブックの色</h4>${HOME.rulebooks.map((r) => `<label class="crow"><input type="color" value="${esc(r.color)}" data-k="${r.key}">${esc(r.name)}</label>`).join('')}
     <h4 class="sub">ほか</h4><a class="lnk" href="old.html">しまったもの（前のユリ）</a>
-    ${demo ? '' : `<h4 class="sub">Claude Code の鍵</h4><p class="mute">押すと合言葉を新しく作り、このパソコンに「yuri-login.txt」をダウンロードします。ログインのパスワードもこの合言葉に変わります（いまログインしている端末はそのまま）。</p>
-    <p><button class="b y" data-a="key">Claude Code の鍵を作る</button> <span class="mute" id="keymsg"></span></p>
+    ${demo ? '' : `<h4 class="sub">パスワードを変える</h4><p class="mute">自分で決めたパスワードにします。スマホなど、ほかの端末で入るときに使います。</p>
+    <form id="pwf" class="ed"><input type="password" name="a" placeholder="新しいパスワード（8文字以上）" autocomplete="new-password" minlength="8" required><input type="password" name="b" placeholder="もう一度" autocomplete="new-password" required><div class="edf"><span class="mute" id="pwmsg"></span><span class="grow1"></span><button class="b y">変える</button></div></form>
     <p><button class="b ghost" data-a="out">ログアウト</button></p>`}</div>`;
   document.querySelectorAll('input[type=color]').forEach((i) => i.addEventListener('change', async () => { await D.setColor(i.dataset.k, i.value); HOME = null; }));
   ON.out = () => { auth.signOut(); gate(); };
-  ON.key = async (el) => {
-    el.disabled = true;
-    try {
-      const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint32Array(24));
-      const pw = [...r].map((x) => abc[x % abc.length]).join('');
-      const u = await auth.setPassword(pw);
-      const email = (u && u.email) || auth.user()?.email;
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([`YURI_EMAIL=${email}\nYURI_PASSWORD=${pw}\n`], { type: 'text/plain' }));
-      a.download = 'yuri-login.txt'; a.click();
-      $('#keymsg').textContent = 'ダウンロードしました。Claude Code に「鍵できた」と伝えてください';
-    } catch (e) { $('#keymsg').textContent = e.message; el.disabled = false; }
-  };
+  $('#pwf')?.addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = new FormData(e.target), a = String(f.get('a')), b = String(f.get('b'));
+    if (a !== b) return ($('#pwmsg').textContent = '2回が違います');
+    try { await auth.setPassword(a); e.target.reset(); $('#pwmsg').textContent = '変えました。Claude Code にも「パスワードを変えた」と伝えてください'; }
+    catch (x) { $('#pwmsg').textContent = x.message; }
+  });
+
 }
 
 // ---------- ログイン ----------
