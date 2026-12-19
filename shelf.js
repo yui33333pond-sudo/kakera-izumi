@@ -1,5 +1,5 @@
 // ほかの棚（日記・英語・読書）の読み書き。前のユリと同じ表（nodes / cards / kv / kakera）をそのまま使う
-import { q, enc } from './api.js';
+import { q, enc } from './api.js?v=21';
 
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const atOf = (date) => { const t = new Date(); return new Date(`${date}T${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}:00`).toISOString(); };

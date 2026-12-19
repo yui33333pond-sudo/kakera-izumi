@@ -293,3 +293,5 @@ details > summary::-webkit-details-marker { display: none; }
 .kstd { font-size: 12px; margin: 6px 0 0; color: var(--tx); }
 .korig { margin-top: 8px; } .kot { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
 .korig .orig { white-space: pre-wrap; font-size: 12.5px; line-height: 1.75; max-height: 50vh; overflow: auto; }
+.doors { grid-template-columns: 1fr; } .door { min-height: 96px; }
+@media (min-width: 700px) { .doors { grid-template-columns: repeat(3, 1fr); } .door { min-height: 140px; } }

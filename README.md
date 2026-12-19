@@ -222,3 +222,6 @@ APIは使わない。Claude Code が `content/` に取り込み用のファイ�
 - `python3 tools/ingest.py kaiji`：財規・連結財規・会社計算規則を e-Gov 法令API（content/kaiji/*.json）から条ごとに取り込む
 - `python3 tools/kaiji_topics.py`：論点ごとの条の対応と「省略できるとき」の文を data/kaiji.json に書き出す（アプリの「開示（注記）」が読む）
 - 会社の形（上場・連結・会計監査人・公開会社）で、計算規則98条2項と財規127条・各条の省略規定から出し分ける
+
+### 公開のしかた
+`python3 tools/bump.py` を実行してから commit・push（部品に版の印をつけ、古い部品が混ざらないようにする）
