@@ -503,3 +503,8 @@ div.wcount { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .sug small { width: 100%; color: #ffd08a; font-size: 11.5px; }
 .sgc { background: rgba(255,181,71,.08); border: 1px solid rgba(255,181,71,.6); color: #ffe2b0; border-radius: 3px; padding: 4px 9px; font: inherit; font-size: 12.5px; cursor: pointer; }
 .cowarn { width: 100%; margin: 0 0 4px; font-size: 12px; color: #ff9fcb; border-left: 2px solid #ff4fa3; padding-left: 8px; }
+.htake { margin-top: 12px; }
+.htake span { color: rgb(var(--c, 56,224,195)); font-size: 16px; }
+.tkn input { width: 100%; box-sizing: border-box; background: rgba(255,255,255,.03); border: 1px solid var(--ln3); border-radius: 3px; color: inherit; font: inherit; padding: 9px 11px; margin: 6px 0 10px; }
+.okmsg { color: #8ff0dc; border-left: 2px solid #38e0c3; padding-left: 8px; font-size: 13px; }
+.lkfold summary { font-size: 12px; color: var(--mu); cursor: pointer; margin: 6px 0; }
