@@ -1,7 +1,7 @@
 // 유리：監査の基準を「場面・疑問・地図」から引く。わかったところが灯る
 // 起動を軽くするため、このファイルと api.js / data.js だけで動く（大きなライブラリは読まない）
-import { auth } from './api.js?v=25';
-import { live, demoStore } from './data.js?v=25';
+import { auth } from './api.js?v=28';
+import { live, demoStore } from './data.js?v=28';
 
 const demo = new URLSearchParams(location.search).has('demo');
 let D = live;
@@ -41,7 +41,7 @@ async function route() {
     else if (a === 't') await stagePage(b);
     else if (a === 'a') await acctPage(b);
     else if (a === 'i') await itemPage(b);
-    else if (a === 'p') await topics();
+    else if (a === 'p') await (b ? topicPage(b) : topics());
     else if (a === 'n') await kijun();
     else if (a === 's') await scene(b);
     else if (a === 'q') await (b === 'new' ? newQ(c) : card(b));
@@ -115,20 +115,25 @@ async function kaiji() {
   const docs = [
     P.listed && P.consol && { key: 'r', name: '有報・連結財務諸表', law: '連結財規' },
     P.listed && { key: 'z', name: '有報・財務諸表（単体）', law: '財規', note: P.consol && P.kaikan ? '連結を作っている会計監査人設置会社は「特例財務諸表提出会社」として、一部の注記を会社計算規則の注記で代えられます（財規127条）。連結に同じ内容があれば省略できる注記も多いので、各行の橙色の文を見てください。' : '' },
-    { key: 'k', name: '会社法・個別注記表', law: '計算規則', omit: omit98, note: omit98.length ? `この会社の形では、計算規則98条2項により ${omit98.length} 項目を書かなくてよい（下には出していません）` : '' },
+    { key: 'k', name: '会社法・個別注記表', law: '計算規則', omit: omit98, note: omit98.length ? `この会社の形では、計算規則98条2項により ${omit98.length} 項目を書かなくてよい（「省略可」の印）` : '' },
+    P.listed && { key: 'm', name: P.consol ? '半期報告書・中間連結' : '半期報告書・中間個別', law: P.consol ? '連結財規' : '財規', mid: true, note: `中間（第二種中間${P.consol ? '連結' : ''}財務諸表＝一般の上場会社）で要る注記だけ。年度の注記のうち、中間でも書くものの数を「中間/年度」で出しています。銀行・保険など特定事業会社は第一種（財規・連結財規 第三編）です。` },
     P.consol && P.kaikan && { key: 'kr', name: '会社法・連結注記表', law: '計算規則', omit: KJ.omit98.renketsu, note: (P.listed ? '上場（有報提出）の大会社は連結計算書類が必須（会社法444条3項）。' : '会計監査人設置会社は連結計算書類を作ってもよい（任意）。') + '計算規則98条2項4号で、損益・税効果・持分法・関連当事者・連結配当規制は書かなくてよい。' },
   ].filter(Boolean);
   const refHtml = (r) => `<span class="kref"><button class="kchip" data-a="korig" data-law="${r.law}" data-l="${r.label}">${esc(r.law)} ${esc(art(r.label))}</button>${r.caption ? `<small>${esc(r.caption)}</small>` : ''}</span>`;
   const rowsOf = (doc) => {
-    const ts = KJ.topics.filter((t) => (doc.law === '計算規則' ? t.k98 && !(doc.omit || []).includes(t.k98) : t.refs.some((r) => r.law === doc.law)));
+    const has = (t) => t.refs.some((r) => r.law === doc.law && !!r.mid === !!doc.mid);
+    const ts = KJ.topics.filter((t) => (doc.law === '計算規則' ? t.k98 : has(t)));
     return KJ.groups.map((g) => {
       const xs = ts.filter((t) => t.group === g);
       if (!xs.length) return '';
       return `<h4 class="kg">${esc(g)}</h4>${xs.map((t) => {
-        const mine = t.refs.filter((r) => r.law === doc.law);
-        const notes = doc.law === '財規' && P.consol ? mine.flatMap((r) => [...(r.toku && P.kaikan ? [`特例：${r.toku}で代えられる（財規127条）`] : []), ...r.omit.filter((o) => /連結/.test(o)).map((o) => '…' + o)]) : [];
-        const others = t.refs.filter((r) => r.law !== doc.law);
-        return `<div class="krow"><div class="kh"><b>${esc(t.name)}</b><span>${esc(t.what)}</span></div>
+        const mine = t.refs.filter((r) => r.law === doc.law && !!r.mid === !!doc.mid);
+        const om98 = doc.law === '計算規則' && (doc.omit || []).includes(t.k98);
+        const notes = doc.law === '財規' && P.consol && !doc.mid ? mine.flatMap((r) => [...(r.toku && P.kaikan ? [`特例：${r.toku}で代えられる（財規127条）`] : []), ...r.omit.filter((o) => /連結/.test(o)).map((o) => '…' + o)]) : [];
+        const others = t.refs.filter((r) => !mine.includes(r));
+        const can = om98 || notes.length;
+        const tag = `<em class="ktag${can ? ' can' : ''}">${om98 ? '省略可（計算規則98条2項）' : notes.length ? '省略できる場合あり' : '省略不可'}</em>`;
+        return `<div class="krow${om98 ? ' dim' : ''}"><div class="kh"><b>${esc(t.name)}</b>${tag}<span>${esc(t.what)}</span></div>
           <div class="krefs">${mine.map(refHtml).join('')}</div>${notes.length ? `<ul class="komit">${[...new Set(notes)].map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
           <details class="kmore"><summary>ほかの法令・会計基準</summary><div class="krefs">${others.map(refHtml).join('')}</div>${t.std ? `<p class="kstd">${esc(t.std)}</p>` : ''}</details>
           <button class="kmemo ask" data-a="kask" data-key="${t.key}">Claude に相談</button><button class="kmemo" data-a="kmemo" data-key="k:${t.key}">✎ メモ${nCount('k:' + t.key) ? ' ' + nCount('k:' + t.key) : ''}</button><div class="notes" data-key="k:${t.key}" hidden></div>
@@ -136,12 +141,14 @@ async function kaiji() {
       }).join('')}`;
     }).join('');
   };
-  const count = (doc) => (doc.law === '計算規則' ? KJ.topics.filter((t) => t.k98 && !(doc.omit || []).includes(t.k98)).length : KJ.topics.filter((t) => t.refs.some((r) => r.law === doc.law)).length);
+  const cnt = (law, mid) => KJ.topics.filter((t) => t.refs.some((r) => r.law === law && !!r.mid === !!mid)).length;
+  const count = (doc) => (doc.law === '計算規則' ? KJ.topics.filter((t) => t.k98 && !(doc.omit || []).includes(t.k98)).length : doc.mid ? `${cnt(doc.law, true)}/${cnt(doc.law)}` : cnt(doc.law));
+  const midOff = (doc) => (doc.mid ? `<details class="kmore"><summary>中間では書かない注記（${cnt(doc.law) - cnt(doc.law, true)}）</summary><p class="mute small">${KJ.topics.filter((t) => t.refs.some((r) => r.law === doc.law && !r.mid) && !t.refs.some((r) => r.law === doc.law && r.mid)).map((t) => esc(t.name)).join('、')}</p></details>` : '');
   app.innerHTML = `${top('開示（注記）')}<div class="wrap narrow kaiji">
     <div class="prof">${chips.map(([k, n]) => `<button class="pchip${P[k] ? ' on' : ''}" data-a="prof" data-k="${k}">${P[k] ? '✓ ' : ''}${n}</button>`).join('')}</div>
     <p class="mute small">選んだ会社の形で要る注記を、全部出しています。実際に書くのは該当する取引がある場合で、重要性が乏しいものは省略できます。条文は ${esc(KJ.laws['財規'].version)}（財規・連結財規）／${esc(KJ.laws['計算規則'].version)}（計算規則）の版。</p>
     <div class="ktabs">${docs.map((d, i) => `<button class="ktab${i ? '' : ' on'}" data-a="ktab" data-i="${i}">${esc(d.name)}<small>${count(d)}</small></button>`).join('')}</div>
-    ${docs.map((d, i) => `<section class="kdoc" data-i="${i}"${i ? ' hidden' : ''}>${d.note ? `<p class="knote">${esc(d.note)}</p>` : ''}${rowsOf(d)}</section>`).join('')}
+    ${docs.map((d, i) => `<section class="kdoc" data-i="${i}"${i ? ' hidden' : ''}>${d.note ? `<p class="knote">${esc(d.note)}</p>` : ''}${rowsOf(d)}${midOff(d)}</section>`).join('')}
   </div>`;
   noteActions((box) => { const b = box.previousElementSibling, n = nCount(box.dataset.key); if (b?.classList.contains('kmemo')) b.textContent = '✎ メモ' + (n ? ' ' + n : ''); });
   ON.kask = (el) => {
@@ -297,11 +304,14 @@ const legend = () => `<div class="lgd">${WK.lens.map(([k, n]) => `<span style="-
 async function acctPage(k) {
   await ensureHome(); await work();
   if (!k) {
-    app.innerHTML = `${top('科目で見る')}<div class="wrap narrow"><div class="alist">${WK.accts.map(([a, n]) => {
+    const row = ([a, n]) => {
       const ys = WK.items.filter((x) => x.acct === a), ok = ys.filter((y) => wl(y.id).ok).length;
       const lens = WK.lens.map(([l]) => `<i style="--c:${LC[l]}" class="${ys.some((y) => y.lens === l) ? 'on' : ''}"></i>`).join('');
-      return `<a class="arow" href="#/a/${a}"><span class="wn">${n}</span><span class="ld">${lens}</span>${bar(ok, ys.length)}<em>›</em></a>`;
-    }).join('')}</div></div>`;
+      const warn = (LM || []).some((c) => c.labels.includes('warn') && c.labels.includes('a:' + a));
+      return `<a class="arow" href="#/a/${a}"><span class="wn">${n}</span>${warn ? '<span class="wwarn">⚠</span>' : ''}<span class="ld">${lens}</span>${bar(ok, ys.length)}<em>›</em></a>`;
+    };
+    const AG = WK.agroups || [['X', '']];
+    app.innerHTML = `${top('科目で見る')}<div class="wrap narrow">${AG.map(([g, gn]) => `<h3 class="wg"><b>${g === 'P' ? 'PL' : g === 'C' ? 'CF' : g === 'X' ? '—' : 'BS'}</b> ${gn}</h3><div class="alist">${WK.accts.filter(([a]) => (WK.agroup?.[a] || 'X') === g).map(row).join('')}</div>`).join('')}</div>`;
     return;
   }
   const ys = WK.items.filter((x) => x.acct === k), lms = (LM || []).filter((c) => c.labels.includes('a:' + k)).sort((a, b) => b.labels.includes('warn') - a.labels.includes('warn'));
@@ -357,15 +367,82 @@ async function itemPage(id, again) {
   };
 }
 
+// ---------- トピック：開示（必要書類・注記の網羅）と内部統制（場面ごと）。それぞれに Q&A と自分の疑問 ----------
+let TP = null;
+const tpLoad = async () => (TP ||= await fetch('data/topics.json').then((r) => r.json()));
+// 根拠のチップ（押すと原文）
+const refChips = (refs) => `<div class="refs">${refs.map((r, j) => `<div class="ref" style="--c:${col(r.rb)}"><button class="rfh" data-a="tref" data-rb="${r.rb}" data-code="${esc(r.code)}" data-l="${esc(r.l)}"><span class="st"></span><b>${esc(refLab(r))}</b><em>▸</em></button><div class="rfb" hidden></div></div>`).join('')}</div>`;
+function trefOn() {
+  ON.tref = async (el) => {
+    const box = el.parentNode.querySelector('.rfb');
+    if (!box.hidden) { box.hidden = true; el.querySelector('em').textContent = '▸'; return; }
+    box.hidden = false; el.querySelector('em').textContent = '▾';
+    if (box.dataset.done) return;
+    box.innerHTML = '<p class="mute">…</p>';
+    const r = { rb: el.dataset.rb, code: el.dataset.code, l: el.dataset.l }, sid = sidOf(r);
+    const p = sid && await D.findPara(sid, r.l), full = p && await D.para(p.id);
+    box.innerHTML = full ? `<div class="orig">${esc(full.body)}</div><a class="lnk" href="#/m/${sid}/${p.id}">この基準で見る ›</a>` : '<p class="mute">原文がまだ入っていません</p>';
+    box.dataset.done = 1;
+  };
+}
+// まだ答えのない自分の疑問（メモの Q&A で答えが空のもの）
+const openQs = (key) => Object.entries(NT || {}).filter(([k]) => !key || k === key).flatMap(([k, xs]) => xs.filter((n) => n.k === 'q' && !n.b).map((n) => ({ ...n, key: k })));
+const qWhere = (k) => (k.startsWith('p:') ? TP?.pages.find((p) => p.key === k.slice(2))?.name : k.startsWith('k:') ? '注記：' + (KJ?.topics.find((t) => t.key === k.slice(2))?.name || '') : WK?.items.find((x) => x.id === k)?.name) || '';
+const qLink = (k) => (k.startsWith('p:') ? `#/p/${k.slice(2)}` : k.startsWith('k:') ? '#/k' : `#/i/${k}`);
+const askMany = (qs) => ['監査の勉強をしています。次の疑問にまとめて答えてください（会社の機密は書きません）。', '',
+  ...qs.map((q, i) => `${i + 1}. ${q.where ? `【${q.where}】` : ''}${q.q}`), '',
+  '答えは1問ずつ、結論を先に、根拠（監基報の項、J-SOX 実施基準・報告書第1号の番号、財規・連結財規・会社計算規則の条、会計基準）を必ずつけてください。',
+  'ユリのメモに貼るので、「Q. 〜 / A. 〜」の形で、1問ずつ区切ってください。'].join('\n');
+
 async function topics() {
-  await loadHome(); await work();
-  const d = HOME, rbOf = (sid) => HOME.std.get(sid)?.rulebook;
-  const cmp = (d.allq || []).filter((x) => new Set(x.stds.map(rbOf).filter(Boolean)).size >= 2);
+  await tpLoad(); await loadHome(); await work();
+  const nq = openQs().length + (HOME.qs || []).length;
   app.innerHTML = `${top('トピック')}<div class="wrap narrow">
-    <a class="wdoor" href="#/k" style="--c:${LC.d}"><b>開示の網羅</b><span>会社の形を選ぶと、要る注記が根拠つきで全部出る</span><em>›</em></a>
-    <h2>比べる</h2>${cmp.length ? `<div class="cmplist one">${cmp.map((x) => `<a class="cmpi" href="#/q/${x.id}">${[...new Set(x.stds.map(rbOf).filter(Boolean))].map((rb) => dot(rb)).join('')}<span>${esc(x.body)}</span></a>`).join('')}</div>` : '<p class="mute">まだありません</p>'}
-    <h2>疑問 <a class="add" href="#/q/new">＋ 書く</a></h2><div class="qs">${d.qs.map(qRow).join('') || '<p class="mute">まだ疑問はありません</p>'}</div>
+    ${TP.secs.map(([s, n, c]) => `<h2 style="color:rgb(${c})">${n}</h2><div class="wdoors">${TP.pages.filter((p) => p.sec === s).map((p, i) => `<a class="wdoor" href="#/p/${p.key}" style="--c:${c}"><b>${s === 'ic' ? `<small>${i + 1}</small> ` : ''}${esc(p.name)}</b><span>${p.qa?.length ? `Q&A ${p.qa.length}` : ''}${nCount('p:' + p.key) ? `${p.qa?.length ? '・' : ''}自分のメモ ${nCount('p:' + p.key)}` : ''}</span><em>›</em></a>`).join('')}</div>`).join('')}
+    <h2>疑問</h2>
+    <a class="wdoor" href="#/p/q" style="--c:238,241,255"><b>疑問をためて、まとめて Claude に聞く</b><span>まだ答えのない疑問 ${nq}</span><em>›</em></a>
   </div>`;
+}
+async function topicPage(key) {
+  await tpLoad(); await loadHome(); await work(); await ensureHome();
+  if (key === 'q') return qPage();
+  const p = TP.pages.find((x) => x.key === key);
+  if (!p) { location.hash = '#/p'; return; }
+  const sib = TP.pages.filter((x) => x.sec === p.sec), i = sib.indexOf(p);
+  const docs = p.docs ? TP.docs.map(([g, xs]) => `<h3 class="wg">${esc(g)}</h3>${xs.map(([n, when, what, law, kind]) => `<div class="dcrow${kind === 'm' ? ' mid' : ''}"><b>${esc(n)}</b>${kind === 'm' ? '<em class="ktag can">中間</em>' : ''}<span>${esc(when)}</span><p>${esc(what)}</p><small>${esc(law)}</small></div>`).join('')}`).join('') + '<p class="mute small">会社法・金商法の条文はまだ取り込んでいないので、条番号は文字だけです。</p>' : '';
+  app.innerHTML = `${top(`<a class="up" href="#/p">トピック</a> › ${esc(TP.secs.find((s) => s[0] === p.sec)[1])}`)}<div class="wrap narrow">
+    <div class="ihd" style="--c:${p.c}"><h1>${esc(p.name)}</h1>${p.lead.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
+    ${p.go ? `<a class="wi" href="${p.go}" style="--c:${p.c}"><span class="wn">開く：会社の形を選んで、要る注記を全部見る</span><em>›</em></a>` : ''}
+    ${docs}
+    ${p.refs?.length ? `<h2>根拠</h2>${refChips(p.refs)}` : ''}
+    ${p.qa?.length ? `<h2>よくある疑問</h2>${p.qa.map((x) => `<details class="qa"><summary>Q. ${esc(x.q)}</summary><p>${esc(x.a)}</p>${refChips(x.refs)}</details>`).join('')}` : ''}
+    <h2>自分の疑問・メモ <span class="mute">答えが空の Q&A は「疑問」にたまる</span></h2><div class="notes" data-key="p:${key}"></div>
+    <div class="askc"><button class="b" data-a="tpask">このページの疑問を Claude に聞く</button><a class="lnk" href="https://claude.ai/new" target="_blank" rel="noopener" id="openc" hidden>Claude を開く ↗</a><small class="mute" id="askmsg"></small></div>
+    <div class="pn">${sib[i - 1] ? `<a href="#/p/${sib[i - 1].key}">‹ ${esc(sib[i - 1].name)}</a>` : '<span></span>'}${sib[i + 1] ? `<a href="#/p/${sib[i + 1].key}">${esc(sib[i + 1].name)} ›</a>` : ''}</div>
+  </div>`;
+  trefOn(); drawNotes($('.notes')); noteActions();
+  ON.tpask = () => {
+    const qs = openQs('p:' + key);
+    copyAsk(qs.length ? askMany(qs.map((q) => ({ ...q, where: p.name }))) : askText(p.name, p.lead, [], NT['p:' + key]));
+  };
+}
+async function qPage() {
+  await tpLoad(); await loadHome(); await work();
+  KJ ||= await fetch('data/kaiji.json').then((r) => r.json()).catch(() => null);
+  const mine = openQs().map((q) => ({ ...q, where: qWhere(q.key) }));
+  const old = (HOME.qs || []).map((x) => ({ id: 'old:' + x.id, q: x.body, where: '', old: x }));
+  const all = [...mine, ...old];
+  app.innerHTML = `${top('<a class="up" href="#/p">トピック</a> › 疑問')}<div class="wrap narrow">
+    <h1 class="h1">疑問 <span class="mute">${all.length}</span></h1>
+    <p class="mute">各ページの「自分の疑問・メモ」で Q&A を選び、答えを空のまま保存するとここにたまります。ここでも書けます。</p>
+    <div class="notes" data-key="p:q"></div>
+    <h2>まだ答えのない疑問</h2>
+    ${all.length ? `<div class="qsel">${all.map((q, i) => `<label class="qitem"><input type="checkbox" checked data-i="${i}"><span>${q.where ? `<small>${esc(q.where)}</small>` : ''}${esc(q.q)}</span>${q.key ? `<a class="lnk" href="${qLink(q.key)}">開く ›</a>` : `<a class="lnk" href="#/q/${q.old.id}">開く ›</a>`}</label>`).join('')}</div>
+    <div class="askc"><button class="b y" data-a="qask">選んだ疑問をまとめて Claude に聞く</button><a class="lnk" href="https://claude.ai/new" target="_blank" rel="noopener" id="openc" hidden>Claude を開く ↗</a><small class="mute" id="askmsg"></small></div>
+    <p class="mute small">Claude の答えは、それぞれの疑問の「直す」から答えの欄に貼ると、疑問から外れて Q&A として残ります。</p>` : '<p class="mute">今はありません</p>'}
+  </div>`;
+  drawNotes($('.notes'), nCount('p:q') ? undefined : 'new'); noteActions(() => qPage());
+  ON.qask = () => copyAsk(askMany([...document.querySelectorAll('.qitem input:checked')].map((c) => all[+c.dataset.i])));
 }
 async function kijun() {
   await loadHome();
@@ -411,12 +488,12 @@ async function find(t) {
   if ($('#find')?.value.trim() !== t) return;
   const tl = t.toLowerCase();
   const ns = Object.entries(NT || {}).flatMap(([key, xs]) => xs.filter((n) => (n.q + ' ' + n.b).toLowerCase().includes(tl)).map((n) => ({ key, n })));
-  const nTitle = (key) => (key.startsWith('k:') ? '開示の注記 ' + (KJ?.topics.find((x) => 'k:' + x.key === key)?.name || '') : WK?.items.find((x) => x.id === key)?.name || '');
+  const nTitle = (key) => (key.startsWith('k:') ? '開示の注記 ' + (KJ?.topics.find((x) => 'k:' + x.key === key)?.name || '') : key.startsWith('p:') ? 'トピック ' + (TP?.pages.find((x) => 'p:' + x.key === key)?.name || '疑問') : WK?.items.find((x) => x.id === key)?.name || '');
   const wi = WK ? WK.items.filter((x) => (x.name + x.what).toLowerCase().includes(tl)) : [];
   const snip = (s) => { const s0 = String(s || '').replace(/\s+/g, ' '); const i = s0.toLowerCase().indexOf(t.toLowerCase()); return esc(s0.slice(Math.max(0, i - 24), i)) + `<mark>${esc(s0.substr(i, t.length))}</mark>` + esc(s0.slice(i + t.length, i + t.length + 40)); };
   const pRow = (sid, pid, label, text, cls) => { const s = HOME.std.get(sid); return s ? `<a class="hit ${cls}" href="#/m/${sid}/${pid}">${dot(s.rulebook)}<b>${esc(stdName(s))} ${esc(lab(label, s.rulebook))}</b><span>${text}</span></a>` : ''; };
   const parts = [
-    ns.length && `<h3>自分のメモ</h3>${ns.map(({ key, n }) => `<a class="hit" href="${key.startsWith('k:') ? '#/k' : '#/i/' + key}"><b>${esc(nTitle(key))}</b><span>${[n.q && 'Q. ' + n.q, n.b].filter(Boolean).map((x) => (x.toLowerCase().includes(tl) ? snip(x) : esc(x.slice(0, 40)))).join(' ')}</span></a>`).join('')}`,
+    ns.length && `<h3>自分のメモ</h3>${ns.map(({ key, n }) => `<a class="hit" href="${qLink(key)}"><b>${esc(nTitle(key))}</b><span>${[n.q && 'Q. ' + n.q, n.b].filter(Boolean).map((x) => (x.toLowerCase().includes(tl) ? snip(x) : esc(x.slice(0, 40)))).join(' ')}</span></a>`).join('')}`,
     wi.length && `<h3>作業</h3>${wi.map((x) => itemRow(x, nm(WK.stages, x.stage) + '・' + nm(WK.accts, x.acct))).join('')}`,
     r.qs.length && `<h3>疑問</h3>${r.qs.map(qRow).join('')}`,
     r.sc.length && `<h3>場面</h3>${r.sc.map((s) => `<a class="hit" href="#/s/${s.id}"><b>${esc(s.name)}</b></a>`).join('')}`,
@@ -507,7 +584,7 @@ async function scene(id) {
 
 // ---------- ほかの棚（日記・英語・読書）：前のユリと同じデータ ----------
 let SH = null;
-const shelfApi = async () => SH || (SH = await import('./shelf.js?v=25').then((m) => m.shelf(demo)));
+const shelfApi = async () => SH || (SH = await import('./shelf.js?v=28').then((m) => m.shelf(demo)));
 const NUM = /^\s*([①-⑳]|[0-9０-９]{1,2}[.．)）]|[(（][0-9０-９]{1,2}[)）])\s*(.*)$/, BUL = /^\s*(?:[・•●]|[-－*]\s)\s*(.*)$/;
 function prose(body) {   // 改行・「・」・「①」・「■」をそのまま見やすく
   const out = []; let list = null;
@@ -544,7 +621,7 @@ const autoGrow = () => document.querySelectorAll('textarea.grow').forEach((ta) =
 
 // 日記：上で書いて、下に月ごとに並ぶ
 async function diaryPage() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=25');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=28');
   const list = await S.diary();
   const months = [...new Set(list.map((c) => localDay(c.created_at).slice(0, 7)))];
   app.innerHTML = `${top('日記')}<div class="wrap narrow shelfp" style="--c:255,79,168">
@@ -583,7 +660,7 @@ const bookForm = (b = {}, today = '') => `<form class="ed bookf"><div class="kd"
   <div class="edf">${b.id ? '<button type="button" class="lnk bare warnc" data-a="bdel">この箱を消す</button>' : ''}<span class="grow1"></span>${b.id ? '<button type="button" class="b" data-a="bcancel">やめる</button>' : ''}<button class="b y">${b.id ? '直す' : '足す'}</button></div></form>`;
 const bookMeta = (f) => ({ author: String(f.get('author') || '').trim(), start: f.get('start') || '', end: f.get('end') || '', kind: f.get('kind') || '' });
 async function learn() {
-  const S = await shelfApi(), { today } = await import('./shelf.js?v=25');
+  const S = await shelfApi(), { today } = await import('./shelf.js?v=28');
   const list = await S.books();
   const years = [...new Set(list.map((b) => (b.start || '').slice(0, 4) || '日付なし'))];
   app.innerHTML = `${top('学び')}<div class="wrap narrow shelfp" style="--c:56,224,195">
@@ -676,7 +753,7 @@ async function collectWords0(S, letters, list, box, say) {
   for (const k of letters) for (const w of toks(k.body)) df.set(w, (df.get(w) || 0) + 1);
   const lim = Math.max(2, Math.ceil(letters.length * 0.12));
   const have = new Set(list.map((w) => w.word.toLowerCase()));
-  const { lookup } = await import('./dict.js?v=25');
+  const { lookup } = await import('./dict.js?v=28');
   const BASIC = new Set((await fetch(BASIC_URL).then((r) => r.text()).catch(() => '')).split(/\s+/).slice(0, 2500));
   const add = [];
   for (const k of todo) {
@@ -755,7 +832,7 @@ async function wordBook(filter) {
   });
 }
 let SHH = (k) => ({ from: '', subject: '', rest: k.body });
-import('./shelf.js?v=25').then((m) => { SHH = m.head; }).catch(() => {});
+import('./shelf.js?v=28').then((m) => { SHH = m.head; }).catch(() => {});
 async function letterPage(id) {
   const S = await shelfApi();
   const [L, { box, list }] = await Promise.all([S.letter(id), S.words()]);
@@ -785,7 +862,7 @@ async function wordPop(word, sent, from, add) {   // 辞書（EJDict・CC0）を
   pop.innerHTML = `<div class="popin"><div class="wt"><b>${esc(word)}</b><span class="grow1"></span><button class="b" data-x>×</button></div><p class="mute">辞書を引いています…</p></div>`;
   document.body.append(pop);
   pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('[data-x]')) pop.remove(); });
-  const r = await import('./dict.js?v=25').then((m) => m.lookup(word)).catch(() => null);
+  const r = await import('./dict.js?v=28').then((m) => m.lookup(word)).catch(() => null);
   const base = r ? r.word : word.toLowerCase(), has = KNOWN.has(base);
   pop.querySelector('.popin').innerHTML = `<div class="wt"><b>${esc(base)}</b>${base !== word.toLowerCase() ? `<small class="mute">（${esc(word)}）</small>` : ''}<span class="grow1"></span><button class="b" data-x>×</button></div>
     ${r ? `<ol class="senses">${r.senses.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="mute">この辞書には載っていませんでした</p>'}
@@ -955,3 +1032,4 @@ addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
   route();
   if ('serviceWorker' in navigator && !demo) navigator.serviceWorker.register('./sw.js').catch(() => {});
 })();
+addEventListener('hashchange', () => document.querySelector('.cpbox')?.remove());

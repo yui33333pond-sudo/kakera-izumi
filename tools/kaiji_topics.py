@@ -73,6 +73,16 @@ def main():
             for a in re.findall(r'第([一二三四五六七八九十百の]+)条', m.group(1)):
                 from law_parse import label_of
                 toku[label_of('第' + a + '条')] = '会社計算規則' + m.group(2)
+    # 中間（第二種中間財務諸表＝一般の上場会社の半期報告書）：同じ見出しの条を第四編から探す
+    mid = {}
+    for code, f in [('財規', 'zaiki'), ('連結財規', 'renketsu')]:
+        ps, hen, cap = parse(os.path.join(ROOT, 'content', 'kaiji', f + '.json'))['paras'], '', {}
+        for p in ps:
+            m = re.match(r'(第[一二三四五六七]編)', p['heading'] or '')
+            if m: hen = m[1]
+            if hen == '第四編' and p.get('caption'): cap.setdefault(p['caption'], p['label'])
+        mid[code] = cap
+    EXTRA = {'eps': [('連結財規', '283'), ('連結財規', '284'), ('財規', '301'), ('財規', '302')], 'cf': [('連結財規', '311'), ('財規', '325')], 'pl': [('連結財規', '287'), ('財規', '304')]}
     out = []
     for key, name, g, what, z, r, k, k98, std in T:
         refs = []
@@ -82,9 +92,16 @@ def main():
                 if not p: raise SystemExit(f'ない：{code} {l}')
                 omit = sorted({re.sub(r'\s+', '', m.group(0))[:120] for m in OMIT_RE.finditer(p['body'].replace('\n', ''))})
                 refs.append({'law': code, 'label': l, 'caption': p['caption'].strip('（）'), 'omit': omit, **({'toku': toku[l]} if code == '財規' and l in toku else {})})
+                ml = mid.get(code, {}).get(p['caption'])
+                if ml and not any(x.get('mid') and x['law'] == code and x['label'] == ml for x in refs):
+                    q = laws[code][ml]
+                    refs.append({'law': code, 'label': ml, 'caption': q['caption'].strip('（）'), 'omit': sorted({re.sub(r'\s+', '', m.group(0))[:120] for m in OMIT_RE.finditer(q['body'].replace('\n', ''))}), 'mid': True})
+        for code, ml in EXTRA.get(key, []):
+            q = laws[code][ml]; refs.append({'law': code, 'label': ml, 'caption': q['caption'].strip('（）'), 'omit': [], 'mid': True})
         out.append({'key': key, 'name': name, 'group': G[g], 'what': what, 'k98': k98, 'std': std, 'refs': refs})
     json.dump({'groups': G, 'omit98': OMIT, 'topics': out, 'laws': {c: {'version': v} for c, v in [('財規', '2026-08-07施行'), ('連結財規', '2026-08-07施行'), ('計算規則', '2025-03-31施行')]}},
               open(os.path.join(ROOT, 'data', 'kaiji.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    print('中間', sum(any(r.get('mid') and r['law'] == '連結財規' for r in t['refs']) for t in out), '/', sum(any(r['law'] == '連結財規' and not r.get('mid') for r in t['refs']) for t in out), '（連結）')
     print(len(out), '論点', sum(len(t['refs']) for t in out), '条', '特例', len(toku))
 
 if __name__ == '__main__': main()
